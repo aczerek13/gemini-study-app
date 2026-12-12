@@ -24,6 +24,7 @@ import {
 import { storage, UPLOADS_DIR } from './storage';
 import { getAllTierSpecs, getTierModelSpec } from './tierConfig';
 import { SubscriptionTier, TeachingRole, TeachingSettings } from './types';
+import { fetchUrlAsUploadedFile } from './urlProcessor';
 
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
@@ -244,6 +245,46 @@ app.post(
     }
   }
 );
+
+// 8b. ZERO-PROMPT URL -> FETCH WEBPAGE / PDF / LINK & AUTO START STUDY SESSION
+app.post('/api/sessions/start-url', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const user = req.user!;
+    const { url, role: requestedRole } = req.body as {
+      url?: string;
+      role?: TeachingRole;
+    };
+
+    if (!url || !url.trim()) {
+      res.status(400).json({ error: 'Wklej adres URL artykułu, notatek lub pliku PDF.' });
+      return;
+    }
+
+    const role: TeachingRole =
+      requestedRole && ['lecturer', 'tutor'].includes(requestedRole)
+        ? requestedRole
+        : user.defaultRole;
+
+    const fileInfo = await fetchUrlAsUploadedFile(url);
+
+    const session = await analyzeFileAndStartSession({
+      userId: user.id,
+      tier: user.subscriptionTier,
+      role,
+      settings: user.settings,
+      fileInfo,
+      customGeminiKey: req.customGeminiKey,
+    });
+
+    storage.saveSession(session);
+    res.json({ session });
+  } catch (err) {
+    console.error('Error starting session from URL:', err);
+    const message =
+      err instanceof Error ? err.message : 'Nie udało się przeanalizować podanego linku w Gemini.';
+    res.status(500).json({ error: message });
+  }
+});
 
 // 9. Switch active role (Wykładowca <-> Korepetytor) inside a live session (with optional instant AI transition!)
 app.post('/api/sessions/:id/role', requireAuth, async (req: AuthenticatedRequest, res) => {

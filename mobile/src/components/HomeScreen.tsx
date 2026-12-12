@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -48,6 +49,7 @@ export function HomeScreen({
   onDeleteSession,
 }: HomeScreenProps) {
   const [selectedRole, setSelectedRole] = useState<TeachingRole>(user.defaultRole);
+  const [urlInput, setUrlInput] = useState('');
   const [uploadingFileName, setUploadingFileName] = useState<string | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -73,6 +75,26 @@ export function HomeScreen({
       onSessionCreated(session);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Nie udało się przeanalizować pliku.';
+      setErrorMsg(msg);
+    } finally {
+      setUploadingFileName(null);
+    }
+  };
+
+  const handleStartFromUrl = async () => {
+    const clean = urlInput.trim();
+    if (!clean) {
+      setErrorMsg('Wklej link URL (np. artykuł, Wikipedia, dokumentacja lub link do PDF).');
+      return;
+    }
+    setErrorMsg(null);
+    setUploadingFileName(`🔗 ${clean}`);
+    try {
+      const { session } = await api.startSessionFromUrl(clean, selectedRole);
+      setUrlInput('');
+      onSessionCreated(session);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Nie udało się przeanalizować linku.';
       setErrorMsg(msg);
     } finally {
       setUploadingFileName(null);
@@ -296,6 +318,34 @@ export function HomeScreen({
                   <Text style={styles.secondaryUploadTitle}>Z galerii</Text>
                   <Text style={styles.secondaryUploadHint}>Zrzut ekranu / foto</Text>
                 </TouchableOpacity>
+              </View>
+
+              {/* URL / Link to Lecture & Notes */}
+              <View style={styles.urlSection}>
+                <Text style={styles.urlSectionLabel}>
+                  🔗 LUB WKLEJ LINK (URL STRONY / ARTYKUŁU / PDF)
+                </Text>
+                <View style={styles.urlInputRow}>
+                  <TextInput
+                    style={styles.urlInput}
+                    value={urlInput}
+                    onChangeText={setUrlInput}
+                    placeholder="https://pl.wikipedia.org/wiki/... lub link do PDF"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="url"
+                    returnKeyType="go"
+                    onSubmitEditing={handleStartFromUrl}
+                  />
+                  <TouchableOpacity
+                    style={[styles.urlSubmitBtn, !urlInput.trim() && { opacity: 0.5 }]}
+                    disabled={!urlInput.trim()}
+                    onPress={handleStartFromUrl}
+                  >
+                    <Text style={styles.urlSubmitBtnText}>Analizuj →</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
           )}
@@ -589,6 +639,49 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 11,
     marginTop: 2,
+  },
+  urlSection: {
+    marginTop: 4,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  urlSectionLabel: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    marginBottom: 8,
+  },
+  urlInputRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  urlInput: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    color: colors.text,
+    fontSize: 13,
+  },
+  urlSubmitBtn: {
+    backgroundColor: colors.surfaceSoft,
+    borderWidth: 1,
+    borderColor: colors.primaryBright,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    justifyContent: 'center',
+  },
+  urlSubmitBtnText: {
+    color: colors.primaryBright,
+    fontWeight: '800',
+    fontSize: 13,
   },
   analyzingBox: {
     backgroundColor: colors.surfaceElevated,

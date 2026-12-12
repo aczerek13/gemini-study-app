@@ -354,6 +354,14 @@ class ApiClient {
     });
   }
 
+  async startSessionFromUrl(url: string, role: TeachingRole) {
+    return this.request<{ session: StudySession }>('/api/sessions/start-url', {
+      method: 'POST',
+      headers: this.buildHeaders(true),
+      body: JSON.stringify({ url: url.trim(), role }),
+    });
+  }
+
   async switchSessionRole(sessionId: string, role: TeachingRole, triggerIntro = true) {
     return this.request<{ session: StudySession }>(`/api/sessions/${sessionId}/role`, {
       method: 'POST',
