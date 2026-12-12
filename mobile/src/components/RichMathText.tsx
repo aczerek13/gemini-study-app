@@ -113,17 +113,22 @@ function toSubscript(str: string): string {
   return [...clean].map((ch) => SUBSCRIPT_MAP[ch] ?? ch).join('');
 }
 
-function addCombiningMark(text: string, mark: string): string {
+function addCombiningMark(text: string, mark: string, singleSymbolOnly = false): string {
   const trimmed = text.trim();
   if (!trimmed) return '';
   if (trimmed.length === 1) return trimmed + mark;
+  if (singleSymbolOnly) {
+    // Attach vector/dot/hat mark to the base symbol before any subscript/suffix (e.g. τ_zewn -> τ⃗_zewn)
+    const firstChar = trimmed[0];
+    return firstChar + mark + trimmed.slice(1);
+  }
   return [...trimmed].map((ch) => (ch === ' ' ? ch : ch + mark)).join('');
 }
 
 export function formatLatexToUnicode(input: string): string {
   let s = input.trim();
 
-  // Handle common LaTeX environments
+  // 1. Handle common LaTeX environments
   s = s.replace(/\\begin\{cases\}([\s\S]*?)\\end\{cases\}/g, (_m, body: string) => {
     const rows = body
       .split(/\\\\/)
@@ -155,63 +160,17 @@ export function formatLatexToUnicode(input: string): string {
   s = s.replace(/\\\\/g, '\n');
   s = s.replace(/(?<!\\)&/g, ' ');
 
-  // Sizing & style wrappers
+  // 2. Sizing & style wrappers (unwrap \text{...}, \mathrm{...}, etc. BEFORE accents/fractions)
   s = s.replace(/\\(?:left|right|big|Big|bigg|Bigg|displaystyle|textstyle|scriptstyle)\b/g, '');
   s = s.replace(/\\mathbb\{([A-Z])\}/g, (_m, ch: string) => BLACKBOARD_MAP[ch] ?? ch);
-  s = s.replace(
-    /\\(?:text|textrm|textbf|textit|texttt|textsf|mathrm|mathbf|mathit|mathsf|mathtt|boldsymbol|bm|operatorname|mathcal|mathfrak)\{([^{}]+)\}/g,
-    '$1'
-  );
-
-  // Vectors & accents (both braced \vec{F} and unbraced \vec F)
-  s = s.replace(/\\(?:vec|overrightarrow)\{([^{}]+)\}/g, (_m, inner: string) =>
-    addCombiningMark(inner, '\u20D7')
-  );
-  s = s.replace(/\\vec\s+([A-Za-z0-9])/g, '$1\u20D7');
-  s = s.replace(/\\(?:bar|overline)\{([^{}]+)\}/g, (_m, inner: string) =>
-    addCombiningMark(inner, '\u0304')
-  );
-  s = s.replace(/\\bar\s+([A-Za-z0-9])/g, '$1\u0304');
-  s = s.replace(/\\(?:hat|widehat)\{([^{}]+)\}/g, (_m, inner: string) =>
-    addCombiningMark(inner, '\u0302')
-  );
-  s = s.replace(/\\hat\s+([A-Za-z0-9])/g, '$1\u0302');
-  s = s.replace(/\\ddot\{([^{}]+)\}/g, (_m, inner: string) => addCombiningMark(inner, '\u0308'));
-  s = s.replace(/\\dot\{([^{}]+)\}/g, (_m, inner: string) => addCombiningMark(inner, '\u0307'));
-  s = s.replace(/\\tilde\{([^{}]+)\}/g, (_m, inner: string) => addCombiningMark(inner, '\u0303'));
-  s = s.replace(/\\underline\{([^{}]+)\}/g, '$1');
-
-  // Binomial coefficients \binom{n}{k}
-  s = s.replace(/\\(?:d|t)?binom\{([^{}]+)\}\{([^{}]+)\}/g, 'C($1, $2)');
-
-  // Fractions: \frac, \dfrac, \tfrac, \cfrac (nested up to 4 levels)
-  for (let pass = 0; pass < 4; pass++) {
-    s = s.replace(/\\(?:d|t|c)?frac\{([^{}]+)\}\{([^{}]+)\}/g, (_m, num: string, den: string) => {
-      const n = num.trim();
-      const d = den.trim();
-      const needsParenN = /[+\-]/.test(n) && !/^\(.*\)$/.test(n);
-      const needsParenD = /[+\-\s·×]/.test(d) && !/^\(.*\)$/.test(d);
-      const wrapN = needsParenN ? `(${n})` : n;
-      const wrapD = needsParenD ? `(${d})` : d;
-      return `${wrapN} / ${wrapD}`;
-    });
-    // Unbraced single-char fractions e.g. \frac 1 2
-    s = s.replace(/\\(?:d|t|c)?frac\s+([A-Za-z0-9])\s+([A-Za-z0-9])/g, '$1 / $2');
-  }
-
-  // Roots: \sqrt[n]{x}, \sqrt{x}, \sqrt x
   for (let pass = 0; pass < 3; pass++) {
-    s = s.replace(/\\sqrt\[([^{}\]]+)\]\{([^{}]+)\}/g, (_m, deg: string, inner: string) => {
-      return `${toSuperscript(deg)}√(${inner.trim()})`;
-    });
-    s = s.replace(/\\sqrt\{([^{}]+)\}/g, (_m, inner: string) => {
-      const clean = inner.trim();
-      return clean.length === 1 ? `√${clean}` : `√(${clean})`;
-    });
+    s = s.replace(
+      /\\(?:text|textrm|textbf|textit|texttt|textsf|mathrm|mathbf|mathit|mathsf|mathtt|boldsymbol|bm|operatorname|mathcal|mathfrak)\{([^{}]+)\}/g,
+      '$1'
+    );
   }
-  s = s.replace(/\\sqrt\s+([A-Za-z0-9])/g, '√$1');
 
-  // Escaped literal punctuation
+  // 3. Escaped literal punctuation
   s = s.replace(/\\%/g, '%');
   s = s.replace(/\\_/g, '_');
   s = s.replace(/\\\$/g, '$');
@@ -220,7 +179,8 @@ export function formatLatexToUnicode(input: string): string {
   s = s.replace(/\\\{/g, '⦃');
   s = s.replace(/\\\}/g, '⦄');
 
-  // Greek letters, Physics constants, Operators, Logic, Sets, Calculus, Functions
+  // 4. Greek letters, Physics constants, Operators, Logic, Sets, Calculus, Functions
+  //    (MUST run BEFORE \vec{}, \hat{}, \dot{}, \frac{}, subscripts so \vec{\tau} -> \vec{τ} -> τ⃗!)
   const replacements: Array<[RegExp, string]> = [
     // Greek lowercase & uppercase
     [/\\varepsilon\b|\\epsilon\b/g, 'ε'],
@@ -352,13 +312,74 @@ export function formatLatexToUnicode(input: string): string {
     s = s.replace(regex, rep);
   }
 
-  // Superscripts & subscripts: ^{...}, ^x, _{...}, _x
+  // 5. Vectors & accents (now Greek symbols like τ, ω, ε are already Unicode!)
+  for (let pass = 0; pass < 2; pass++) {
+    s = s.replace(/\\(?:vec|overrightarrow)\{([^{}]+)\}/g, (_m, inner: string) =>
+      addCombiningMark(inner, '\u20D7', true)
+    );
+    s = s.replace(/\\vec\s+([^\s{}]+)/g, (_m, inner: string) =>
+      addCombiningMark(inner, '\u20D7', true)
+    );
+    s = s.replace(/\\(?:bar|overline)\{([^{}]+)\}/g, (_m, inner: string) =>
+      addCombiningMark(inner, '\u0304', false)
+    );
+    s = s.replace(/\\bar\s+([^\s{}]+)/g, (_m, inner: string) =>
+      addCombiningMark(inner, '\u0304', true)
+    );
+    s = s.replace(/\\(?:hat|widehat)\{([^{}]+)\}/g, (_m, inner: string) =>
+      addCombiningMark(inner, '\u0302', true)
+    );
+    s = s.replace(/\\hat\s+([^\s{}]+)/g, (_m, inner: string) =>
+      addCombiningMark(inner, '\u0302', true)
+    );
+    s = s.replace(/\\ddot\{([^{}]+)\}/g, (_m, inner: string) =>
+      addCombiningMark(inner, '\u0308', true)
+    );
+    s = s.replace(/\\dot\{([^{}]+)\}/g, (_m, inner: string) =>
+      addCombiningMark(inner, '\u0307', true)
+    );
+    s = s.replace(/\\tilde\{([^{}]+)\}/g, (_m, inner: string) =>
+      addCombiningMark(inner, '\u0303', true)
+    );
+    s = s.replace(/\\underline\{([^{}]+)\}/g, '$1');
+  }
+
+  // 6. Binomial coefficients \binom{n}{k}
+  s = s.replace(/\\(?:d|t)?binom\{([^{}]+)\}\{([^{}]+)\}/g, 'C($1, $2)');
+
+  // 7. Fractions: \frac, \dfrac, \tfrac, \cfrac (nested up to 4 levels)
+  for (let pass = 0; pass < 4; pass++) {
+    s = s.replace(/\\(?:d|t|c)?frac\{([^{}]+)\}\{([^{}]+)\}/g, (_m, num: string, den: string) => {
+      const n = num.trim();
+      const d = den.trim();
+      const needsParenN = /[+\-]/.test(n) && !/^\(.*\)$/.test(n);
+      const needsParenD = /[+\-\s·×]/.test(d) && !/^\(.*\)$/.test(d);
+      const wrapN = needsParenN ? `(${n})` : n;
+      const wrapD = needsParenD ? `(${d})` : d;
+      return `${wrapN} / ${wrapD}`;
+    });
+    s = s.replace(/\\(?:d|t|c)?frac\s+([A-Za-z0-9])\s+([A-Za-z0-9])/g, '$1 / $2');
+  }
+
+  // 8. Roots: \sqrt[n]{x}, \sqrt{x}, \sqrt x
+  for (let pass = 0; pass < 3; pass++) {
+    s = s.replace(/\\sqrt\[([^{}\]]+)\]\{([^{}]+)\}/g, (_m, deg: string, inner: string) => {
+      return `${toSuperscript(deg)}√(${inner.trim()})`;
+    });
+    s = s.replace(/\\sqrt\{([^{}]+)\}/g, (_m, inner: string) => {
+      const clean = inner.trim();
+      return clean.length === 1 ? `√${clean}` : `√(${clean})`;
+    });
+  }
+  s = s.replace(/\\sqrt\s+([A-Za-z0-9])/g, '√$1');
+
+  // 9. Superscripts & subscripts: ^{...}, ^x, _{...}, _x
   s = s.replace(/\^\{([^{}]+)\}/g, (_m, inner: string) => toSuperscript(inner));
   s = s.replace(/\^([0-9+\-a-zA-Z*])/g, (_m, ch: string) => toSuperscript(ch));
   s = s.replace(/_\{([^{}]+)\}/g, (_m, inner: string) => toSubscript(inner));
   s = s.replace(/_([0-9a-zA-Z])/g, (_m, ch: string) => toSubscript(ch));
 
-  // Remove leftover unescaped braces and restore escaped braces
+  // 10. Remove leftover unescaped braces and restore escaped braces
   s = s.replace(/[{}]/g, '');
   s = s.replace(/⦃/g, '{').replace(/⦄/g, '}');
 
