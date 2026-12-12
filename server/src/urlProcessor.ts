@@ -109,7 +109,7 @@ export async function fetchUrlAsUploadedFile(rawUrl: string): Promise<UploadedFi
       redirect: 'follow',
       headers: {
         'User-Agent':
-          'Mozilla/5.0 (compatible; GeminiAkademiaAI/1.0; +https://gemini-study-app-mobile.vercel.app)',
+          'Mozilla/5.0 (compatible; wezmnienaucz/1.0; +https://wezmnienaucz.com.pl)',
         Accept: 'text/html,application/pdf,text/plain,image/*,*/*;q=0.8',
         'Accept-Language': 'pl-PL,pl;q=0.9,en;q=0.8',
       },

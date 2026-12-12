@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Gemini Akademia AI",
+    "name": "wezmnienaucz",
     "slug": "gemini-akademia-ai",
     "scheme": "geministudy",
     "version": "1.0.0",
@@ -28,8 +28,8 @@
     },
     "web": {
       "favicon": "./assets/favicon.png",
-      "name": "Gemini Akademia AI",
-      "shortName": "Akademia AI",
+      "name": "wezmnienaucz",
+      "shortName": "wezmnienaucz",
       "themeColor": "#0B1020",
       "backgroundColor": "#0B1020",
       "display": "standalone"

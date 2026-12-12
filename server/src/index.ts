@@ -486,5 +486,5 @@ app.post('/api/sessions/:id/generate-more', requireAuth, async (req: Authenticat
 });
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 Gemini Study Server działa na http://0.0.0.0:${PORT}`);
+  console.log(`🚀 wezmnienaucz API działa na http://0.0.0.0:${PORT}`);
 });

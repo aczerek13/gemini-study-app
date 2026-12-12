@@ -208,7 +208,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           <View style={styles.heroIconWrap}>
             <Text style={styles.heroEmoji}>🎓</Text>
           </View>
-          <Text style={styles.appTitle}>Gemini Akademia AI</Text>
+          <Text style={styles.appTitle}>wezmnienaucz</Text>
           <Text style={styles.appSubtitle}>
             Wrzuć zdjęcie notatek, PDF lub dowolny plik — AI samo rozpozna poziom, ułoży plan nauki
             i poprowadzi Cię jako Wykładowca lub Korepetytor bez wpisywania promptów.
