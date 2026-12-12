@@ -33,6 +33,11 @@
       "themeColor": "#0B1020",
       "backgroundColor": "#0B1020",
       "display": "standalone"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "7fc68fb2-3e8d-41bd-935b-833b561a8574"
+      }
     }
   }
 }

@@ -4,6 +4,7 @@ Mobilna aplikacja edukacyjna (**Android / iOS — React Native + Expo** oraz **W
 
 Wrzuć zdjęcie notatek, podręcznika, PDF, dokument Word (`.docx`) lub dowolny plik — **bez wpisywania promptów**. AI samo odczytuje zawartość, rozpoznaje poziom i zakres materiału, układa interaktywny plan nauki, tworzy autorskie zadania, quizy i fiszki oraz prowadzi sesję jako **Wykładowca** lub **Korepetytor**.
 
+📱 **Pobierz na Androida (`.apk` — EAS Build):** https://expo.dev/accounts/aczerek13/projects/gemini-akademia-ai/builds/da4d0fd3-cad5-41a8-b9bc-a60c88a1b7a0  
 🌐 **Wersja na żywo (Web / PWA na iPhone i Android):** https://gemini-study-app-mobile.vercel.app  
 ⚙️ **Backend API (Render):** https://gemini-akademia-server.onrender.com/api/health
 
