@@ -13,6 +13,7 @@ import {
 import { api } from '../api';
 import { colors } from '../theme';
 import { StudyModule, StudySession, TeachingRole } from '../types';
+import { RichMathText } from './RichMathText';
 
 interface StudySessionScreenProps {
   session: StudySession;
@@ -344,7 +345,7 @@ export function StudySessionScreen({
                       )}
                     </View>
                   )}
-                  <Text style={styles.messageText}>{msg.text}</Text>
+                  <RichMathText text={msg.text} style={styles.messageText} />
                 </View>
               );
             })}
@@ -445,7 +446,7 @@ export function StudySessionScreen({
                 </View>
 
                 <Text style={styles.taskTitle}>{task.title}</Text>
-                <Text style={styles.taskProblem}>{task.problem}</Text>
+                <RichMathText text={task.problem} style={styles.taskProblem} />
 
                 <TouchableOpacity
                   style={styles.hintToggle}
@@ -460,7 +461,7 @@ export function StudySessionScreen({
 
                 {revealedHints[task.id] && (
                   <View style={styles.hintBox}>
-                    <Text style={styles.hintText}>{task.hint}</Text>
+                    <RichMathText text={task.hint} style={styles.hintText} />
                   </View>
                 )}
 
@@ -511,11 +512,12 @@ export function StudySessionScreen({
                       </Text>
                       <Text style={styles.evalScore}>{task.evaluation.score}/100 pkt</Text>
                     </View>
-                    <Text style={styles.evalFeedback}>{task.evaluation.feedback}</Text>
+                    <RichMathText text={task.evaluation.feedback} style={styles.evalFeedback} />
                     {Boolean(task.evaluation.modelSolutionHint) && (
-                      <Text style={styles.evalModelHint}>
-                        👉 Wskazówka / wzorzec: {task.evaluation.modelSolutionHint}
-                      </Text>
+                      <RichMathText
+                        text={`👉 **Wskazówka / wzorzec:** ${task.evaluation.modelSolutionHint}`}
+                        style={styles.evalModelHint}
+                      />
                     )}
                   </View>
                 )}
@@ -584,7 +586,7 @@ export function StudySessionScreen({
                 <Text style={styles.quizTopic}>
                   PYTANIE {qIdx + 1} • {q.topic.toUpperCase()}
                 </Text>
-                <Text style={styles.quizQuestion}>{q.question}</Text>
+                <RichMathText text={q.question} style={styles.quizQuestion} />
 
                 {q.options.map((opt, optIdx) => {
                   const isCorrect = optIdx === q.correctIndex;
@@ -612,14 +614,16 @@ export function StudySessionScreen({
                       <Text style={styles.quizOptionLetter}>
                         {String.fromCharCode(65 + optIdx)}.
                       </Text>
-                      <Text style={styles.quizOptionText}>{opt}</Text>
+                      <View style={{ flex: 1 }}>
+                        <RichMathText text={opt} style={styles.quizOptionText} />
+                      </View>
                     </TouchableOpacity>
                   );
                 })}
 
                 {answered && (
                   <View style={styles.quizExplanationBox}>
-                    <Text style={styles.quizExplanationText}>💡 {q.explanation}</Text>
+                    <RichMathText text={`💡 ${q.explanation}`} style={styles.quizExplanationText} />
                   </View>
                 )}
               </View>
@@ -662,9 +666,10 @@ export function StudySessionScreen({
                   {cardFlipped ? 'ODPOWIEDŹ / DEFINICJA' : 'POJĘCIE / PYTANIE'} (Karta{' '}
                   {cardIndex + 1} z {session.flashcards.length})
                 </Text>
-                <Text style={styles.flashcardMainText}>
-                  {cardFlipped ? currentCard.back : currentCard.front}
-                </Text>
+                <RichMathText
+                  text={cardFlipped ? currentCard.back : currentCard.front}
+                  style={styles.flashcardMainText}
+                />
                 <Text style={styles.flashcardTapHint}>👆 Dotknij karty, aby odwrócić</Text>
               </TouchableOpacity>
 
