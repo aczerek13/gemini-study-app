@@ -666,10 +666,12 @@ export function StudySessionScreen({
                   {cardFlipped ? 'ODPOWIEDŹ / DEFINICJA' : 'POJĘCIE / PYTANIE'} (Karta{' '}
                   {cardIndex + 1} z {session.flashcards.length})
                 </Text>
-                <RichMathText
-                  text={cardFlipped ? currentCard.back : currentCard.front}
-                  style={styles.flashcardMainText}
-                />
+                <View style={styles.flashcardContentWrap}>
+                  <RichMathText
+                    text={cardFlipped ? currentCard.back : currentCard.front}
+                    style={styles.flashcardMainText}
+                  />
+                </View>
                 <Text style={styles.flashcardTapHint}>👆 Dotknij karty, aby odwrócić</Text>
               </TouchableOpacity>
 
@@ -1287,13 +1289,17 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.7,
   },
+  flashcardContentWrap: {
+    width: '100%',
+    marginVertical: 18,
+    paddingHorizontal: 6,
+  },
   flashcardMainText: {
     color: colors.text,
-    fontSize: 19,
+    fontSize: 17,
     fontWeight: '700',
     textAlign: 'center',
-    lineHeight: 27,
-    marginVertical: 20,
+    lineHeight: 26,
   },
   flashcardTapHint: {
     color: colors.textMuted,

@@ -108,7 +108,7 @@ function toSubscript(str: string): string {
   const clean = str.trim();
   const convertedCount = [...clean].filter((ch) => ch in SUBSCRIPT_MAP).length;
   if (clean.length > 1 && convertedCount < clean.length) {
-    return `_${clean}`;
+    return `⟪sub:${clean}⟫`;
   }
   return [...clean].map((ch) => SUBSCRIPT_MAP[ch] ?? ch).join('');
 }
@@ -442,6 +442,30 @@ function cleanStrayLatexInProse(segment: string): string {
   return s;
 }
 
+function renderMathWithSubscripts(formatted: string, baseStyle?: TextStyle): React.ReactNode {
+  if (!formatted.includes('⟪sub:')) return formatted;
+  const parts = formatted.split(/(⟪sub:[^⟫]+⟫)/g);
+  return parts.map((p, idx) => {
+    if (p.startsWith('⟪sub:') && p.endsWith('⟫')) {
+      const subText = p.slice(5, -1);
+      const baseSize = baseStyle?.fontSize ?? 14;
+      return (
+        <Text
+          key={idx}
+          style={[
+            baseStyle,
+            styles.realSubscript,
+            { fontSize: Math.max(10, Math.round(baseSize * 0.72)) },
+          ]}
+        >
+          {subText}
+        </Text>
+      );
+    }
+    return p;
+  });
+}
+
 function renderInlineSegments(text: string, baseStyle?: TextStyle): React.ReactNode[] {
   // Match **bold**, __bold__, ~~strike~~, `code`, $inline math$, or true *italic* (ignoring math multiplication like (1/3)*tg)
   const tokenRegex =
@@ -481,9 +505,10 @@ function renderInlineSegments(text: string, baseStyle?: TextStyle): React.ReactN
     }
 
     if (part.startsWith('$') && part.endsWith('$') && part.length > 2) {
+      const mathStyle = { ...baseStyle, ...styles.inlineMath };
       return (
-        <Text key={idx} style={[baseStyle, styles.inlineMath]}>
-          {formatLatexToUnicode(part.slice(1, -1))}
+        <Text key={idx} style={mathStyle}>
+          {renderMathWithSubscripts(formatLatexToUnicode(part.slice(1, -1)), mathStyle)}
         </Text>
       );
     }
@@ -499,7 +524,7 @@ function renderInlineSegments(text: string, baseStyle?: TextStyle): React.ReactN
 
     return (
       <Text key={idx} style={baseStyle}>
-        {cleanStrayLatexInProse(part)}
+        {renderMathWithSubscripts(cleanStrayLatexInProse(part), baseStyle)}
       </Text>
     );
   });
@@ -579,7 +604,9 @@ export function RichMathText({ text, style }: RichMathTextProps) {
       if (formatted) {
         elements.push(
           <View key={`math-${i}`} style={styles.mathBlock}>
-            <Text style={styles.mathBlockText}>{formatted}</Text>
+            <Text style={styles.mathBlockText}>
+              {renderMathWithSubscripts(formatted, styles.mathBlockText)}
+            </Text>
           </View>
         );
       }
@@ -685,11 +712,24 @@ export function RichMathText({ text, style }: RichMathTextProps) {
     const bulletMatch = rawLine.match(/^(\s*)[\*\-•]\s+(.*)$/);
     if (bulletMatch) {
       const indent = Math.min(24, Math.floor(bulletMatch[1].length / 2) * 12);
+      const listTextStyle: TextStyle = {
+        ...style,
+        textAlign: 'left',
+        marginVertical: 0,
+        marginBottom: 0,
+      };
       elements.push(
         <View key={`li-${i}`} style={[styles.listRow, { paddingLeft: 4 + indent }]}>
-          <Text style={styles.bulletDot}>{indent > 0 ? '◦' : '•'}</Text>
-          <Text style={[styles.paragraph, style, { flex: 1, marginBottom: 0 }]}>
-            {renderInlineSegments(bulletMatch[2].trim(), style)}
+          <Text
+            style={[
+              styles.bulletDot,
+              style?.fontSize ? { fontSize: style.fontSize, lineHeight: style.lineHeight } : null,
+            ]}
+          >
+            {indent > 0 ? '◦' : '•'}
+          </Text>
+          <Text style={[styles.paragraph, listTextStyle, { flex: 1 }]}>
+            {renderInlineSegments(bulletMatch[2].trim(), listTextStyle)}
           </Text>
         </View>
       );
@@ -701,11 +741,24 @@ export function RichMathText({ text, style }: RichMathTextProps) {
     const numMatch = rawLine.match(/^(\s*)(\d+[.)])\s+(.*)$/);
     if (numMatch) {
       const indent = Math.min(24, Math.floor(numMatch[1].length / 2) * 12);
+      const listTextStyle: TextStyle = {
+        ...style,
+        textAlign: 'left',
+        marginVertical: 0,
+        marginBottom: 0,
+      };
       elements.push(
         <View key={`ol-${i}`} style={[styles.listRow, { paddingLeft: 4 + indent }]}>
-          <Text style={styles.listNumber}>{numMatch[2]}</Text>
-          <Text style={[styles.paragraph, style, { flex: 1, marginBottom: 0 }]}>
-            {renderInlineSegments(numMatch[3].trim(), style)}
+          <Text
+            style={[
+              styles.listNumber,
+              style?.fontSize ? { fontSize: style.fontSize, lineHeight: style.lineHeight } : null,
+            ]}
+          >
+            {numMatch[2]}
+          </Text>
+          <Text style={[styles.paragraph, listTextStyle, { flex: 1 }]}>
+            {renderInlineSegments(numMatch[3].trim(), listTextStyle)}
           </Text>
         </View>
       );
@@ -771,6 +824,10 @@ const styles = StyleSheet.create({
   inlineMath: {
     fontWeight: '700',
     color: '#A5F3FC',
+  },
+  realSubscript: {
+    color: '#93C5FD',
+    fontWeight: '600',
   },
   mathBlock: {
     backgroundColor: colors.surfaceElevated,
