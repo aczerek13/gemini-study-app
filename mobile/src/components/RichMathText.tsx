@@ -393,19 +393,59 @@ export function formatLatexToUnicode(input: string): string {
   return s;
 }
 
-// Also clean stray un-delimited LaTeX commands if AI forgot $...$ around a symbol
+// Clean stray LaTeX commands AND common ASCII math notation (e.g. F_s, MR^2, sin(alpha), <=, >=) in prose
 function cleanStrayLatexInProse(segment: string): string {
-  if (!segment.includes('\\')) return segment;
-  if (/\\(?:vec|frac|dfrac|tfrac|sqrt|cdot|times|varepsilon|epsilon|alpha|beta|gamma|delta|Delta|theta|omega|Omega|pi|mu|sigma|tau|phi|lambda|sum|int|infty|leq|geq|neq|approx|rightarrow|to|pm|partial|nabla|sin|cos|tan|ln|log)\b/.test(segment)) {
-    return formatLatexToUnicode(segment);
+  let s = segment;
+  if (
+    s.includes('\\') &&
+    /\\(?:vec|frac|dfrac|tfrac|sqrt|cdot|times|varepsilon|epsilon|alpha|beta|gamma|delta|Delta|theta|omega|Omega|pi|mu|sigma|tau|phi|lambda|sum|int|infty|leq|geq|neq|approx|rightarrow|to|pm|partial|nabla|sin|cos|tan|ln|log)\b/.test(
+      s
+    )
+  ) {
+    s = formatLatexToUnicode(s);
   }
-  return segment;
+
+  // ASCII comparison operators
+  s = s.replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/!=/g, '≠');
+
+  // Common ASCII Greek names in physics/math (e.g. sin(alpha), mu_s, omega_0, epsilon)
+  s = s.replace(/\b(alpha|beta|gamma|delta|Delta|varepsilon|epsilon|theta|lambda|mu|omega|Omega|phi|sigma|tau)\b/g, (m) => {
+    const map: Record<string, string> = {
+      alpha: 'α',
+      beta: 'β',
+      gamma: 'γ',
+      delta: 'δ',
+      Delta: 'Δ',
+      varepsilon: 'ε',
+      epsilon: 'ε',
+      theta: 'θ',
+      lambda: 'λ',
+      mu: 'μ',
+      omega: 'ω',
+      Omega: 'Ω',
+      phi: 'φ',
+      sigma: 'σ',
+      tau: 'τ',
+    };
+    return map[m] ?? m;
+  });
+
+  // Common ASCII powers & single-char subscripts in prose: R^2 -> R², F_s -> Fₛ, μ_s -> μₛ
+  s = s.replace(/([A-Za-zα-ωΑ-Ω)])\^(\{[^}]+\}|[0-9+\-n])/g, (_m, base: string, exp: string) => {
+    const cleanExp = exp.startsWith('{') && exp.endsWith('}') ? exp.slice(1, -1) : exp;
+    return `${base}${toSuperscript(cleanExp)}`;
+  });
+  s = s.replace(/([A-Za-zα-ωΑ-Ω])_([0-9aehijklmnoprstuvx])(?![a-zA-Z0-9_])/g, (_m, base: string, sub: string) => {
+    return `${base}${toSubscript(sub)}`;
+  });
+
+  return s;
 }
 
 function renderInlineSegments(text: string, baseStyle?: TextStyle): React.ReactNode[] {
-  // Match **bold**, __bold__, ~~strike~~, `code`, $inline math$, or *italic*
+  // Match **bold**, __bold__, ~~strike~~, `code`, $inline math$, or true *italic* (ignoring math multiplication like (1/3)*tg)
   const tokenRegex =
-    /(\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|`[^`]+`|\$[^$\n]+\$|\*[^*\n]+\*)/g;
+    /(\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|`[^`]+`|\$[^$\n]+\$|(?<![\w)])\*(?!\s)[^*\n]+?(?<!\s)\*(?![\w(]))/g;
   const parts = text.split(tokenRegex);
 
   return parts.map((part, idx) => {
