@@ -1,57 +1,82 @@
-# 🎓 Gemini Akademia AI — Mobilna Aplikacja Edukacyjna (React Native + Expo + Gemini API)
+# 🎓 Gemini Akademia AI
 
-Mobilna aplikacja na **Android / iOS (Expo)** oraz **Web**, połączona z oficjalnym SDK **`@google/genai`**.
+Mobilna aplikacja edukacyjna (**Android / iOS — React Native + Expo** oraz **Web / PWA**) połączona z oficjalnym SDK **`@google/genai`**.
 
-## Najważniejsze funkcje
-1. **Autoryzacja konta Google + Dobór modelu AI wg poziomu subskrypcji**:
-   - Obsługa logowania Google OAuth 2.0 (`expo-auth-session` + weryfikacja tokenu po stronie backendu przez `google-auth-library`) oraz szybkiego trybu konta deweloperskiego do natychmiastowych testów w Expo Go.
-   - Automatyczne mapowanie planu konta na silnik AI:
-     - **Google Standard (Free)** → `gemini-2.5-flash`
-     - **Google One AI Plus** → `gemini-2.5-flash` z aktywnym budżetem rozumowania (`thinkingBudget: 2048`) i powiększoną pulą zadań
-     - **Google One AI Pro** → `gemini-2.5-pro` z głębokim rozumowaniem (`thinkingBudget: 4096`)
-   - Opcja wklejenia własnego klucza Google AI Studio (**BYOK**) bezpośrednio w Ustawieniach aplikacji na telefonie.
-2. **Zero Promptów — wrzuć dowolny plik i od razu rozpocznij sesję**:
-   - Obsługa **zdjęć z aparatu**, **galerii**, **PDF-ów**, dokumentów **Word (`.docx`)**, plików tekstowych (`.txt`, `.md`, `.csv`, `.json`) oraz **kodu źródłowego**.
-   - Po wybraniu pliku AI automatycznie:
-     - odczytuje treść, wykresy, wzory i notatki,
-     - rozpoznaje przedmiot, etap edukacji i poziom trudności (`1–10`),
-     - układa interaktywny **Plan Nauki** podzielony na moduły (kliknięcie modułu uruchamia jego omówienie bez pisania promptu),
-     - generuje **autorskie zadania otwarte** (z podpowiedziami i sprawdzaniem odpowiedzi przez AI na skali `0–100 pkt`),
-     - tworzy **interaktywny Quiz ABCD** z wyjaśnieniami oraz **Fiszki** do powtórek.
-3. **Dwa tryby prowadzącego: Wykładowca vs Korepetytor**:
-   - **🎓 Wykładowca** — prowadzi uporządkowany wykład, tłumaczy teorię, definicje i rozwiązane przykłady krok po kroku.
-   - **🧠 Korepetytor** — uczy aktywnie 1-na-1 metodą sokratejską, zadaje pytania naprowadzające i daje wskazówki zamiast gotowców.
-   - Roli można używać domyślnie z Ustawień lub przełączać ją **na żywo w trakcie trwającej sesji**.
+Wrzuć zdjęcie notatek, podręcznika, PDF, dokument Word (`.docx`) lub dowolny plik — **bez wpisywania promptów**. AI samo odczytuje zawartość, rozpoznaje poziom i zakres materiału, układa interaktywny plan nauki, tworzy autorskie zadania, quizy i fiszki oraz prowadzi sesję jako **Wykładowca** lub **Korepetytor**.
+
+🌐 **Wersja na żywo (Web / PWA na iPhone i Android):** https://gemini-study-app-mobile.vercel.app  
+⚙️ **Backend API (Render):** https://gemini-akademia-server.onrender.com/api/health
 
 ---
 
-## Szybkie uruchomienie
+## ✨ Najważniejsze funkcje
 
-### 1. Klucz Gemini API
-Pobierz klucz z https://aistudio.google.com/apikey i wpisz go w `server/.env`:
-```env
-GEMINI_API_KEY=AIzaSy...
-```
-*(Alternatywnie możesz wkleić klucz bezpośrednio na ekranie logowania lub w **Ustawieniach** w aplikacji mobilnej).*
+### 1. Konto Google, własny klucz AI Studio (BYOK) i dobór poziomu AI
+- Logowanie adresem Gmail z ochroną konta własnym **PIN-em / hasłem** (szyfrowane `scrypt`), opcjonalnym **kodem zaproszenia (`INVITE_CODE`)** oraz wsparciem dla pełnego **Google OAuth 2.0** (`expo-auth-session` + `google-auth-library`).
+- Wbudowane sprawdzanie klucza Google AI Studio na żywo (`/api/verify-key`) i przycisk szybkiego przejścia do https://aistudio.google.com/apikey — idealne do **wariantu dla znajomych (0 zł kosztów serwera)**.
+- Mapowanie poziomu planu na silnik **`gemini-3.8-flash`** i budżet rozumowania (`ThinkingLevel`):
 
-### 2. Start jednym kliknięciem (Windows)
-Uruchom plik `start-all.bat` lub w dwóch terminalach:
+| Plan w aplikacji | Model Gemini | Tryb rozumowania | Zakres sesji |
+| :--- | :--- | :--- | :--- |
+| **Google Standard (Free)** | `gemini-3.8-flash` | `LOW` *(Fast)* | 4 pytania quizowe, 2 zadania otwarte, 5 fiszek |
+| **Google One AI Plus** | `gemini-3.8-flash` | `MEDIUM` *(Thinking)* | 5 pytań quizowych, 3 zadania otwarte, 7 fiszek |
+| **Google One AI Pro** | `gemini-3.8-flash` | `HIGH` *(Deep Pro)* | 6 pytań quizowych, 4 zadania otwarte, 8 fiszek |
 
-**Terminal 1 — Backend API (port 4000):**
+### 2. Zero Promptów — wrzuć plik i od razu się ucz
+Obsługuje **aparat**, **galerię zdjęć**, **PDF**, **DOCX**, pliki tekstowe (`.txt`, `.md`, `.csv`, `.json`) i kod źródłowy. Zaraz po przesłaniu pliku Gemini automatycznie generuje:
+- **Analizę zakresu i poziomu trudności** (etap edukacji, skala `1–10`, szacowany czas nauki, kluczowe pojęcia),
+- **Interaktywny Plan Nauki** — dotknięcie dowolnego modułu od razu uruchamia jego omówienie lub ćwiczenie,
+- **Autorskie zadania otwarte** z podpowiedziami, ocenianiem odpowiedzi przez AI (`0–100 pkt`) i przyciskami generowania kolejnych zadań (*Łatwiejsze / Kolejne / Trudniejsze*),
+- **Interaktywny Quiz ABCD** z natychmiastowym wyjaśnieniem oraz **Fiszki** do powtórek.
+
+### 3. Dwa tryby prowadzenia sesji (przełączane na żywo)
+- **🎓 Wykładowca** — prowadzi uporządkowany wykład, tłumaczy teorię, definicje i rozwiązane przykłady krok po kroku.
+- **🧠 Korepetytor** — uczy aktywnie 1-na-1 metodą sokratejską, zadaje pytania naprowadzające i daje wskazówki zamiast gotowych odpowiedzi.
+
+---
+
+## 📱 Instalacja na telefonie (dla znajomych)
+
+- **iPhone (iOS) oraz Android (bez instalacji ze sklepu — PWA):**
+  Otwórz https://gemini-study-app-mobile.vercel.app w Safari (iOS) lub Chrome (Android) → wybierz **Dodaj do ekranu początkowego / głównego**. Aplikacja uruchamia się pełnoekranowo jak natywna apka.
+- **Natywny plik `.apk` na Androida (EAS Build):**
+  ```powershell
+  cd mobile
+  npx.cmd eas-cli login
+  npx.cmd eas-cli build -p android --profile preview
+  ```
+- **Natywna aplikacja iOS (TestFlight — wymaga konta Apple Developer):**
+  ```powershell
+  cd mobile
+  npx.cmd eas-cli build -p ios --profile ios-preview
+  ```
+
+Więcej szczegółów dotyczących hostingu i udostępniania znajdziesz w [UDOSTEPNIANIE_ZNAJOMYM.md](./UDOSTEPNIANIE_ZNAJOMYM.md).
+
+---
+
+## 💻 Uruchomienie lokalne (Development)
+
+### Struktura projektu
+- `server/` — Backend API (**Node.js + Express + TypeScript + `@google/genai`**)
+- `mobile/` — Aplikacja mobilna i Web (**React Native + Expo SDK 58 + TypeScript**)
+- `render.yaml` — Blueprint automatycznego wdrożenia backendu na Render.com
+- `mobile/vercel.json` — Konfiguracja wdrożenia Web/PWA na Vercel
+- `mobile/eas.json` — Konfiguracja budowania `.apk` (Android) oraz iOS w Expo EAS
+
+### Start na Windows
+1. Opcjonalnie ustaw `GEMINI_API_KEY` w `server/.env` (lub zostaw puste i wklej klucz w samej aplikacji).
+2. Uruchom `start-all.bat` albo odpal w dwóch terminalach:
+
 ```powershell
-cd g:\Projekty\ZabawaAG\gemini-study-app\server
+# Terminal 1 — Backend API (port 4000)
+cd server
+npm.cmd install
 npm.cmd run dev
-```
 
-**Terminal 2 — Aplikacja mobilna Expo:**
-```powershell
-cd g:\Projekty\ZabawaAG\gemini-study-app\mobile
+# Terminal 2 — Aplikacja mobilna Expo
+cd mobile
+npm.cmd install
 npm.cmd start
 ```
-- **Na telefonie (Android / iOS)**: zainstaluj **Expo Go** ze sklepu Google Play / App Store i zeskanuj kod QR z terminala (aplikacja automatycznie wykryje lokalny adres IP komputera w sieci Wi-Fi).
-- **W przeglądarce (podgląd Web)**: naciśnij klawisz `w` w terminalu Expo lub uruchom `npm.cmd run web`.
-
-### 3. (Opcjonalnie) Pełne produkcyjne Google OAuth 2.0
-Aby włączyć natywne okno Google Sign-In OAuth:
-1. W Google Cloud Console utwórz **OAuth 2.0 Client ID** (Web / Android / iOS).
-2. Wpisz identyfikator klienta w `server/.env` (`GOOGLE_CLIENT_ID=...`) oraz w `mobile/.env` (`EXPO_PUBLIC_GOOGLE_CLIENT_ID=...`).
+*(W terminalu Expo zeskanuj kod QR w aplikacji **Expo Go** lub naciśnij `w`, aby otworzyć podgląd w przeglądarce).*
