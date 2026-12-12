@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: gemini-akademia-server
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: node dist/index.js
+    envVars:
+      - key: PORT
+        value: 4000
+      - key: MODEL_TIER_FREE
+        value: gemini-2.5-flash
+      - key: MODEL_TIER_PLUS
+        value: gemini-2.5-flash
+      - key: MODEL_TIER_PRO
+        value: gemini-2.5-pro
+      # Opcjonalny kod zaproszenia dla znajomych (ustaw w panelu Render, np. paczka2026)
+      - key: INVITE_CODE
+        sync: false
+      # Zostaw GEMINI_API_KEY puste, aby każdy znajomy używał własnego darmowego klucza AI Studio (0 zł kosztów dla Ciebie!)
+      - key: GEMINI_API_KEY
+        sync: false
