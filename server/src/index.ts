@@ -266,6 +266,7 @@ app.post('/api/sessions/:id/role', requireAuth, async (req: AuthenticatedRequest
 
     session.activeRole = role;
     session.updatedAt = new Date().toISOString();
+    storage.saveSession(session);
 
     if (triggerIntro) {
       const transitionPrompt =
@@ -273,19 +274,34 @@ app.post('/api/sessions/:id/role', requireAuth, async (req: AuthenticatedRequest
           ? 'Przełączyliśmy tryb na WYKŁADOWCĘ. Podsumuj krótko i klarownie w formie mini-wykładu najważniejszy aktualny wątek z materiału.'
           : 'Przełączyliśmy tryb na KOREPETYTORA. Przejmij prowadzenie i zadaj mi teraz jedno konkretne pytanie sprawdzające lub mini-zadanie z materiału.';
 
-      const { aiMessage, modelUsed } = await continueSessionChat({
-        session,
-        tier: user.subscriptionTier,
-        role,
-        settings: user.settings,
-        userMessage: transitionPrompt,
-        customGeminiKey: req.customGeminiKey,
-      });
-      session.messages.push(aiMessage);
-      session.modelUsed = modelUsed;
+      try {
+        const { aiMessage, modelUsed } = await continueSessionChat({
+          session,
+          tier: user.subscriptionTier,
+          role,
+          settings: user.settings,
+          userMessage: transitionPrompt,
+          customGeminiKey: req.customGeminiKey,
+        });
+        session.messages.push(aiMessage);
+        session.modelUsed = modelUsed;
+        storage.saveSession(session);
+      } catch {
+        // Role switch still succeeds even if Gemini has a temporary 503 overload spike
+        session.messages.push({
+          id: uuidv4(),
+          sender: 'ai',
+          roleAtTime: role,
+          text:
+            role === 'lecturer'
+              ? '🎓 **Przełączono na tryb Wykładowcy.** Kliknij dowolny moduł z planu nauki lub szybki przycisk poniżej, abym poprowadził wykład.'
+              : '🧠 **Przełączono na tryb Korepetytora.** Napisz, od czego chcesz zacząć, albo kliknij **„❓ Zadaj mi kolejne pytanie sprawdzające”** poniżej!',
+          createdAt: new Date().toISOString(),
+        });
+        storage.saveSession(session);
+      }
     }
 
-    storage.saveSession(session);
     res.json({ session });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Błąd zmiany roli AI.';

@@ -29,6 +29,64 @@ function resolveClient(customKey?: string): GoogleGenAI {
   return new GoogleGenAI({ apiKey: apiKey.trim() });
 }
 
+function isTransientGeminiError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes('503') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('429') ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('500') ||
+    msg.includes('INTERNAL')
+  );
+}
+
+function formatFriendlyGeminiError(err: unknown): Error {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (
+    msg.includes('503') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded')
+  ) {
+    return new Error(
+      'Serwery Google Gemini są chwilowo bardzo obciążone (503). Spróbuj ponownie za kilka sekund.'
+    );
+  }
+  if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+    return new Error(
+      'Osiągnięto chwilowy limit zapytań dla Twojego klucza Gemini API (429). Odczekaj chwilę i spróbuj ponownie.'
+    );
+  }
+  return err instanceof Error ? err : new Error(msg);
+}
+
+async function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateWithRetry(
+  ai: GoogleGenAI,
+  request: Parameters<GoogleGenAI['models']['generateContent']>[0],
+  maxAttempts = 3
+) {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await ai.models.generateContent(request);
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientGeminiError(err) || attempt === maxAttempts) {
+        break;
+      }
+      await sleep(attempt * 1500);
+    }
+  }
+  throw formatFriendlyGeminiError(lastErr);
+}
+
 function getPersonaInstruction(role: TeachingRole, settings: TeachingSettings): string {
   const detailHint =
     settings.detailLevel === 'concise'
@@ -200,7 +258,7 @@ Wymagania dla wygenerowanej sesji:
   let rawText = '';
   let usedModel = tierSpec.modelId;
   try {
-    const response = await ai.models.generateContent({
+    const response = await generateWithRetry(ai, {
       model: tierSpec.modelId,
       contents: [{ role: 'user', parts: [filePart, { text: promptText }] }],
       config: {
@@ -212,9 +270,12 @@ Wymagania dla wygenerowanej sesji:
     });
     rawText = response.text || '{}';
   } catch (err) {
-    // Fallback retry on gemini-3.8-flash without thinkingConfig if model or config fails
+    // Only retry without thinkingConfig on non-503/429 config errors
+    if (isTransientGeminiError(err)) {
+      throw err;
+    }
     usedModel = 'gemini-3.8-flash';
-    const fallbackResponse = await ai.models.generateContent({
+    const fallbackResponse = await generateWithRetry(ai, {
       model: usedModel,
       contents: [{ role: 'user', parts: [filePart, { text: promptText }] }],
       config: {
@@ -325,7 +386,7 @@ Zawsze opieraj się na przesłanym pliku oraz dotychczasowej rozmowie. Odpowiada
     parts: [{ text: params.userMessage }],
   });
 
-  const response = await ai.models.generateContent({
+  const response = await generateWithRetry(ai, {
     model: tierSpec.modelId,
     contents,
     config: {
@@ -389,7 +450,7 @@ ${params.userAnswer}
 
 Oceń rzetelnie i życzliwie po polsku.`;
 
-  const response = await ai.models.generateContent({
+  const response = await generateWithRetry(ai, {
     model: tierSpec.modelId,
     contents: prompt,
     config: {
@@ -469,7 +530,7 @@ export async function generateAdditionalPractice(params: {
     required: ['openTasks', 'quizzes'],
   };
 
-  const response = await ai.models.generateContent({
+  const response = await generateWithRetry(ai, {
     model: tierSpec.modelId,
     contents: [
       {
