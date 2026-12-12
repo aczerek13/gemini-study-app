@@ -80,20 +80,20 @@ const TIER_OPTIONS: Array<{
   {
     tier: 'free',
     title: 'Google Standard (Free)',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.8-flash (Fast)',
     desc: 'Szybki model multimodalny do zdjęć notatek, dokumentów i podstawowych sesji nauki.',
   },
   {
     tier: 'plus',
     title: 'Google One AI Plus',
-    model: 'gemini-2.5-flash (Thinking)',
-    desc: 'Włączony tryb rozumowania (Thinking) i zwiększony pakiet zadań, quizów oraz fiszek.',
+    model: 'gemini-3.8-flash (Thinking)',
+    desc: 'Włączony tryb rozumowania (Medium Thinking) i zwiększony pakiet zadań, quizów oraz fiszek.',
   },
   {
     tier: 'pro',
     title: 'Google One AI Pro',
-    model: 'gemini-2.5-pro',
-    desc: 'Najmocniejszy model rozumowania Pro do trudnych PDF-ów, matematyki, fizyki i wykładów.',
+    model: 'gemini-3.8-flash (Deep Pro)',
+    desc: 'Najwyższy poziom głębokiego rozumowania (High Thinking) do trudnych PDF-ów, matematyki i wykładów.',
   },
 ];
 

@@ -68,19 +68,11 @@ app.post('/api/verify-key', async (req, res) => {
   }
   try {
     const ai = new GoogleGenAI({ apiKey: cleanKey });
-    await ai.models.get({ model: 'gemini-2.5-flash' });
-    let supportsPro = true;
-    try {
-      await ai.models.get({ model: 'gemini-2.5-pro' });
-    } catch {
-      supportsPro = false;
-    }
+    await ai.models.get({ model: 'gemini-3.8-flash' });
     res.json({
       valid: true,
-      supportsPro,
-      message: supportsPro
-        ? 'Klucz działa! Obsługuje zarówno Gemini 2.5 Flash, jak i Gemini 2.5 Pro.'
-        : 'Klucz działa! Obsługuje Gemini 2.5 Flash.',
+      supportsPro: true,
+      message: 'Klucz działa! Obsługuje Gemini 3.8 Flash (tryby Low / Medium / High Thinking).',
     });
   } catch {
     res.status(400).json({

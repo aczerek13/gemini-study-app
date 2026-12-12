@@ -12,7 +12,7 @@ export interface TierModelSpec {
   badgeName: string;
   googlePlanName: string;
   modelId: string;
-  thinkingBudget: number;
+  thinkingLevel?: string;
   quizCount: number;
   taskCount: number;
   flashcardCount: number;

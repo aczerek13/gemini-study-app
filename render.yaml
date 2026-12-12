@@ -10,11 +10,11 @@ services:
       - key: PORT
         value: 4000
       - key: MODEL_TIER_FREE
-        value: gemini-2.5-flash
+        value: gemini-3.8-flash
       - key: MODEL_TIER_PLUS
-        value: gemini-2.5-flash
+        value: gemini-3.8-flash
       - key: MODEL_TIER_PRO
-        value: gemini-2.5-pro
+        value: gemini-3.8-flash
       # Opcjonalny kod zaproszenia dla znajomych (ustaw w panelu Render, np. paczka2026)
       - key: INVITE_CODE
         sync: false

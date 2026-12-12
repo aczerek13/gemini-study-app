@@ -198,6 +198,7 @@ Wymagania dla wygenerowanej sesji:
   };
 
   let rawText = '';
+  let usedModel = tierSpec.modelId;
   try {
     const response = await ai.models.generateContent({
       model: tierSpec.modelId,
@@ -206,28 +207,23 @@ Wymagania dla wygenerowanej sesji:
         systemInstruction: personaPrompt,
         responseMimeType: 'application/json',
         responseSchema,
-        ...(tierSpec.thinkingBudget > 0
-          ? { thinkingConfig: { thinkingBudget: tierSpec.thinkingBudget } }
-          : {}),
+        thinkingConfig: { thinkingLevel: tierSpec.thinkingLevel },
       },
     });
     rawText = response.text || '{}';
   } catch (err) {
-    // Fallback retry without thinkingConfig if a custom model doesn't support thinkingBudget
-    if (tierSpec.thinkingBudget > 0) {
-      const fallbackResponse = await ai.models.generateContent({
-        model: tierSpec.modelId,
-        contents: [{ role: 'user', parts: [filePart, { text: promptText }] }],
-        config: {
-          systemInstruction: personaPrompt,
-          responseMimeType: 'application/json',
-          responseSchema,
-        },
-      });
-      rawText = fallbackResponse.text || '{}';
-    } else {
-      throw err;
-    }
+    // Fallback retry on gemini-3.8-flash without thinkingConfig if model or config fails
+    usedModel = 'gemini-3.8-flash';
+    const fallbackResponse = await ai.models.generateContent({
+      model: usedModel,
+      contents: [{ role: 'user', parts: [filePart, { text: promptText }] }],
+      config: {
+        systemInstruction: personaPrompt,
+        responseMimeType: 'application/json',
+        responseSchema,
+      },
+    });
+    rawText = fallbackResponse.text || '{}';
   }
 
   const parsed = JSON.parse(rawText) as {
@@ -250,7 +246,7 @@ Wymagania dla wygenerowanej sesji:
     subject: parsed.subject || 'Materiał edukacyjny',
     activeRole: params.role,
     tierUsed: params.tier,
-    modelUsed: tierSpec.modelId,
+    modelUsed: usedModel,
     file: params.fileInfo,
     levelAnalysis: parsed.levelAnalysis,
     studyPlan: (parsed.studyPlan || []).map((m) => ({ ...m, id: uuidv4() })),
