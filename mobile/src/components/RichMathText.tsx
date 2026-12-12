@@ -1,6 +1,58 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, TextStyle, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TextStyle, View } from 'react-native';
+import katex from 'katex';
 import { colors } from '../theme';
+
+// Load KaTeX stylesheet once on Web/PWA (safe no-op on native Android/iOS)
+let katexCssInjected = false;
+function ensureKatexWebCss() {
+  if (Platform.OS !== 'web' || katexCssInjected || typeof document === 'undefined') return;
+  katexCssInjected = true;
+  if (!document.getElementById('katex-cdn-css')) {
+    const link = document.createElement('link');
+    link.id = 'katex-cdn-css';
+    link.rel = 'stylesheet';
+    link.href = 'https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css';
+    document.head.appendChild(link);
+  }
+}
+
+function renderWebKatex(latex: string, displayMode: boolean, key: string | number) {
+  ensureKatexWebCss();
+  const html = katex.renderToString(latex, {
+    displayMode,
+    throwOnError: false,
+    strict: false,
+    trust: false,
+  });
+
+  if (displayMode) {
+    return (
+      <View key={key} style={styles.mathBlock}>
+        {React.createElement('div', {
+          style: {
+            color: '#E0F2FE',
+            fontSize: 17,
+            overflowX: 'auto',
+            maxWidth: '100%',
+            padding: '2px 4px',
+          },
+          dangerouslySetInnerHTML: { __html: html },
+        })}
+      </View>
+    );
+  }
+
+  return React.createElement('span', {
+    key,
+    style: {
+      color: '#A5F3FC',
+      display: 'inline-block',
+      verticalAlign: 'baseline',
+    },
+    dangerouslySetInnerHTML: { __html: html },
+  });
+}
 
 const SUPERSCRIPT_MAP: Record<string, string> = {
   '0': '⁰',
@@ -160,10 +212,16 @@ export function formatLatexToUnicode(input: string): string {
   s = s.replace(/\\\\/g, '\n');
   s = s.replace(/(?<!\\)&/g, ' ');
 
-  // 2. Sizing & style wrappers (unwrap \text{...}, \mathrm{...}, etc. BEFORE accents/fractions)
-  s = s.replace(/\\(?:left|right|big|Big|bigg|Bigg|displaystyle|textstyle|scriptstyle)\b/g, '');
+  // 2. Sizing, annotation & style wrappers (unwrap \underbrace, \overbrace, \text, etc. BEFORE accents/fractions)
+  s = s.replace(/\\(?:left|right|big|Big|bigg|Bigg|displaystyle|textstyle|scriptstyle|limits|nolimits)\b/g, '');
   s = s.replace(/\\mathbb\{([A-Z])\}/g, (_m, ch: string) => BLACKBOARD_MAP[ch] ?? ch);
   for (let pass = 0; pass < 3; pass++) {
+    s = s.replace(/\\underbrace\{([^{}]+)\}_\{([^{}]+)\}/g, '($1) [$2]');
+    s = s.replace(/\\underbrace\{([^{}]+)\}/g, '$1');
+    s = s.replace(/\\overbrace\{([^{}]+)\}\^\{([^{}]+)\}/g, '($1) [$2]');
+    s = s.replace(/\\overbrace\{([^{}]+)\}/g, '$1');
+    s = s.replace(/\\(?:overset|underset)\{([^{}]+)\}\{([^{}]+)\}/g, '$2 ($1)');
+    s = s.replace(/\\(?:boxed|cancel|bcancel|xcancel)\{([^{}]+)\}/g, '[$1]');
     s = s.replace(
       /\\(?:text|textrm|textbf|textit|texttt|textsf|mathrm|mathbf|mathit|mathsf|mathtt|boldsymbol|bm|operatorname|mathcal|mathfrak)\{([^{}]+)\}/g,
       '$1'
@@ -505,10 +563,14 @@ function renderInlineSegments(text: string, baseStyle?: TextStyle): React.ReactN
     }
 
     if (part.startsWith('$') && part.endsWith('$') && part.length > 2) {
+      const rawLatex = part.slice(1, -1);
+      if (Platform.OS === 'web') {
+        return renderWebKatex(rawLatex, false, idx);
+      }
       const mathStyle = { ...baseStyle, ...styles.inlineMath };
       return (
         <Text key={idx} style={mathStyle}>
-          {renderMathWithSubscripts(formatLatexToUnicode(part.slice(1, -1)), mathStyle)}
+          {renderMathWithSubscripts(formatLatexToUnicode(rawLatex), mathStyle)}
         </Text>
       );
     }
@@ -600,15 +662,22 @@ export function RichMathText({ text, style }: RichMathTextProps) {
         i++;
       }
       if (i < lines.length) i++; // skip closing $$
-      const formatted = formatLatexToUnicode(mathLines.join('\n'));
-      if (formatted) {
-        elements.push(
-          <View key={`math-${i}`} style={styles.mathBlock}>
-            <Text style={styles.mathBlockText}>
-              {renderMathWithSubscripts(formatted, styles.mathBlockText)}
-            </Text>
-          </View>
-        );
+      const rawMath = mathLines.join('\n').trim();
+      if (rawMath) {
+        if (Platform.OS === 'web') {
+          elements.push(renderWebKatex(rawMath, true, `math-${i}`));
+        } else {
+          const formatted = formatLatexToUnicode(rawMath);
+          if (formatted) {
+            elements.push(
+              <View key={`math-${i}`} style={styles.mathBlock}>
+                <Text style={styles.mathBlockText}>
+                  {renderMathWithSubscripts(formatted, styles.mathBlockText)}
+                </Text>
+              </View>
+            );
+          }
+        }
       }
       continue;
     }
