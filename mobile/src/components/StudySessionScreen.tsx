@@ -281,7 +281,7 @@ export function StudySessionScreen({
 
               {showAnalysisDetails && (
                 <View style={styles.analysisBody}>
-                  <Text style={styles.scopeText}>{session.levelAnalysis.scopeSummary}</Text>
+                  <RichMathText text={session.levelAnalysis.scopeSummary} style={styles.scopeText} />
 
                   <View style={styles.tagsWrap}>
                     {session.levelAnalysis.keyTopics.map((topic, idx) => (
@@ -305,8 +305,8 @@ export function StudySessionScreen({
                         <Text style={styles.moduleIndexText}>{i + 1}</Text>
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.moduleTitle}>{mod.title}</Text>
-                        <Text style={styles.moduleSummary}>{mod.summary}</Text>
+                        <RichMathText text={mod.title} style={styles.moduleTitle} />
+                        <RichMathText text={mod.summary} style={styles.moduleSummary} />
                       </View>
                       <Text style={[styles.modulePlay, { color: roleAccent }]}>Start →</Text>
                     </TouchableOpacity>

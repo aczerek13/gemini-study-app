@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TextStyle, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextStyle, View } from 'react-native';
 import { colors } from '../theme';
 
 const SUPERSCRIPT_MAP: Record<string, string> = {
@@ -15,11 +15,36 @@ const SUPERSCRIPT_MAP: Record<string, string> = {
   '9': '⁹',
   '+': '⁺',
   '-': '⁻',
+  '−': '⁻',
   '=': '⁼',
   '(': '⁽',
   ')': '⁾',
-  'n': 'ⁿ',
+  'a': 'ᵃ',
+  'b': 'ᵇ',
+  'c': 'ᶜ',
+  'd': 'ᵈ',
+  'e': 'ᵉ',
+  'f': 'ᶠ',
+  'g': 'ᵍ',
+  'h': 'ʰ',
   'i': 'ⁱ',
+  'j': 'ʲ',
+  'k': 'ᵏ',
+  'l': 'ˡ',
+  'm': 'ᵐ',
+  'n': 'ⁿ',
+  'o': 'ᵒ',
+  'p': 'ᵖ',
+  'r': 'ʳ',
+  's': 'ˢ',
+  't': 'ᵗ',
+  'u': 'ᵘ',
+  'v': 'ᵛ',
+  'w': 'ʷ',
+  'x': 'ˣ',
+  'y': 'ʸ',
+  'z': 'ᶻ',
+  '*': '⁎',
 };
 
 const SUBSCRIPT_MAP: Record<string, string> = {
@@ -35,13 +60,17 @@ const SUBSCRIPT_MAP: Record<string, string> = {
   '9': '₉',
   '+': '₊',
   '-': '₋',
+  '−': '₋',
   '=': '₌',
   '(': '₍',
   ')': '₎',
   'a': 'ₐ',
   'e': 'ₑ',
+  'h': 'ₕ',
   'i': 'ᵢ',
+  'j': 'ⱼ',
   'k': 'ₖ',
+  'l': 'ₗ',
   'm': 'ₘ',
   'n': 'ₙ',
   'o': 'ₒ',
@@ -49,164 +78,335 @@ const SUBSCRIPT_MAP: Record<string, string> = {
   'r': 'ᵣ',
   's': 'ₛ',
   't': 'ₜ',
+  'u': 'ᵤ',
+  'v': 'ᵥ',
   'x': 'ₓ',
 };
 
+const BLACKBOARD_MAP: Record<string, string> = {
+  C: 'ℂ',
+  H: 'ℍ',
+  N: 'ℕ',
+  P: 'ℙ',
+  Q: 'ℚ',
+  R: 'ℝ',
+  Z: 'ℤ',
+};
+
 function toSuperscript(str: string): string {
-  const mapped = [...str].map((ch) => SUPERSCRIPT_MAP[ch] ?? ch).join('');
+  const clean = str.trim();
+  const mapped = [...clean].map((ch) => SUPERSCRIPT_MAP[ch] ?? ch).join('');
+  // If more than half of characters couldn't be converted to superscript, keep readable ^(...)
+  const convertedCount = [...clean].filter((ch) => ch in SUPERSCRIPT_MAP).length;
+  if (clean.length > 2 && convertedCount < clean.length) {
+    return `^(${clean})`;
+  }
   return mapped;
 }
 
 function toSubscript(str: string): string {
-  const mapped = [...str].map((ch) => SUBSCRIPT_MAP[ch] ?? ch).join('');
-  return mapped;
+  const clean = str.trim();
+  const convertedCount = [...clean].filter((ch) => ch in SUBSCRIPT_MAP).length;
+  if (clean.length > 1 && convertedCount < clean.length) {
+    return `_${clean}`;
+  }
+  return [...clean].map((ch) => SUBSCRIPT_MAP[ch] ?? ch).join('');
+}
+
+function addCombiningMark(text: string, mark: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  if (trimmed.length === 1) return trimmed + mark;
+  return [...trimmed].map((ch) => (ch === ' ' ? ch : ch + mark)).join('');
 }
 
 export function formatLatexToUnicode(input: string): string {
   let s = input.trim();
 
-  // Remove \left and \right sizing directives and \text{...} / \mathrm{...}
-  s = s.replace(/\\left\b|\\right\b/g, '');
-  s = s.replace(/\\(?:text|mathrm|mathbf|mathit|operatorname)\{([^{}]+)\}/g, '$1');
+  // Handle common LaTeX environments
+  s = s.replace(/\\begin\{cases\}([\s\S]*?)\\end\{cases\}/g, (_m, body: string) => {
+    const rows = body
+      .split(/\\\\/)
+      .map((r) => r.replace(/&/g, '  ').trim())
+      .filter(Boolean);
+    return rows.map((r) => `{ ${r}`).join('\n');
+  });
 
-  // Vectors & accents: \vec{F} -> F⃗, \hat{u} -> û, \bar{x} -> x̄
-  s = s.replace(/\\vec\{([^{}]+)\}/g, '$1\u20D7');
-  s = s.replace(/\\overrightarrow\{([^{}]+)\}/g, '$1\u20D7');
-  s = s.replace(/\\bar\{([^{}]+)\}/g, '$1\u0304');
-  s = s.replace(/\\hat\{([^{}]+)\}/g, '$1\u0302');
-  s = s.replace(/\\dot\{([^{}]+)\}/g, '$1\u0307');
+  s = s.replace(
+    /\\begin\{(?:p|b|B|v|V)?matrix\}([\s\S]*?)\\end\{(?:p|b|B|v|V)?matrix\}/g,
+    (_m, body: string) => {
+      const rows = body
+        .split(/\\\\/)
+        .map((r) =>
+          r
+            .split('&')
+            .map((cell) => cell.trim())
+            .join('  ')
+        )
+        .filter(Boolean);
+      return rows.map((r) => `[ ${r} ]`).join('\n');
+    }
+  );
 
-  // Fractions: \frac{a}{b} -> a / b (or (a)/(b) if complex)
-  for (let i = 0; i < 3; i++) {
-    s = s.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, (_m, num: string, den: string) => {
+  s = s.replace(/\\begin\{(?:aligned|align\*?|equation\*?|gather\*?|split|array)\}(?:\{[^}]*\})?/g, '');
+  s = s.replace(/\\end\{(?:aligned|align\*?|equation\*?|gather\*?|split|array)\}/g, '');
+
+  // Line breaks & alignment inside display math
+  s = s.replace(/\\\\/g, '\n');
+  s = s.replace(/(?<!\\)&/g, ' ');
+
+  // Sizing & style wrappers
+  s = s.replace(/\\(?:left|right|big|Big|bigg|Bigg|displaystyle|textstyle|scriptstyle)\b/g, '');
+  s = s.replace(/\\mathbb\{([A-Z])\}/g, (_m, ch: string) => BLACKBOARD_MAP[ch] ?? ch);
+  s = s.replace(
+    /\\(?:text|textrm|textbf|textit|texttt|textsf|mathrm|mathbf|mathit|mathsf|mathtt|boldsymbol|bm|operatorname|mathcal|mathfrak)\{([^{}]+)\}/g,
+    '$1'
+  );
+
+  // Vectors & accents (both braced \vec{F} and unbraced \vec F)
+  s = s.replace(/\\(?:vec|overrightarrow)\{([^{}]+)\}/g, (_m, inner: string) =>
+    addCombiningMark(inner, '\u20D7')
+  );
+  s = s.replace(/\\vec\s+([A-Za-z0-9])/g, '$1\u20D7');
+  s = s.replace(/\\(?:bar|overline)\{([^{}]+)\}/g, (_m, inner: string) =>
+    addCombiningMark(inner, '\u0304')
+  );
+  s = s.replace(/\\bar\s+([A-Za-z0-9])/g, '$1\u0304');
+  s = s.replace(/\\(?:hat|widehat)\{([^{}]+)\}/g, (_m, inner: string) =>
+    addCombiningMark(inner, '\u0302')
+  );
+  s = s.replace(/\\hat\s+([A-Za-z0-9])/g, '$1\u0302');
+  s = s.replace(/\\ddot\{([^{}]+)\}/g, (_m, inner: string) => addCombiningMark(inner, '\u0308'));
+  s = s.replace(/\\dot\{([^{}]+)\}/g, (_m, inner: string) => addCombiningMark(inner, '\u0307'));
+  s = s.replace(/\\tilde\{([^{}]+)\}/g, (_m, inner: string) => addCombiningMark(inner, '\u0303'));
+  s = s.replace(/\\underline\{([^{}]+)\}/g, '$1');
+
+  // Binomial coefficients \binom{n}{k}
+  s = s.replace(/\\(?:d|t)?binom\{([^{}]+)\}\{([^{}]+)\}/g, 'C($1, $2)');
+
+  // Fractions: \frac, \dfrac, \tfrac, \cfrac (nested up to 4 levels)
+  for (let pass = 0; pass < 4; pass++) {
+    s = s.replace(/\\(?:d|t|c)?frac\{([^{}]+)\}\{([^{}]+)\}/g, (_m, num: string, den: string) => {
       const n = num.trim();
       const d = den.trim();
-      const wrapN = n.includes(' ') || n.includes('+') || n.includes('-') ? `(${n})` : n;
-      const wrapD = d.includes(' ') || d.includes('+') || d.includes('-') ? `(${d})` : d;
+      const needsParenN = /[+\-]/.test(n) && !/^\(.*\)$/.test(n);
+      const needsParenD = /[+\-\s·×]/.test(d) && !/^\(.*\)$/.test(d);
+      const wrapN = needsParenN ? `(${n})` : n;
+      const wrapD = needsParenD ? `(${d})` : d;
       return `${wrapN} / ${wrapD}`;
     });
+    // Unbraced single-char fractions e.g. \frac 1 2
+    s = s.replace(/\\(?:d|t|c)?frac\s+([A-Za-z0-9])\s+([A-Za-z0-9])/g, '$1 / $2');
   }
 
-  // Roots: \sqrt[n]{x} and \sqrt{x}
-  s = s.replace(/\\sqrt\[([^{}\]]+)\]\{([^{}]+)\}/g, (_m, deg: string, inner: string) => {
-    return `${toSuperscript(deg)}√(${inner.trim()})`;
-  });
-  s = s.replace(/\\sqrt\{([^{}]+)\}/g, (_m, inner: string) => {
-    const clean = inner.trim();
-    return clean.length === 1 ? `√${clean}` : `√(${clean})`;
-  });
+  // Roots: \sqrt[n]{x}, \sqrt{x}, \sqrt x
+  for (let pass = 0; pass < 3; pass++) {
+    s = s.replace(/\\sqrt\[([^{}\]]+)\]\{([^{}]+)\}/g, (_m, deg: string, inner: string) => {
+      return `${toSuperscript(deg)}√(${inner.trim()})`;
+    });
+    s = s.replace(/\\sqrt\{([^{}]+)\}/g, (_m, inner: string) => {
+      const clean = inner.trim();
+      return clean.length === 1 ? `√${clean}` : `√(${clean})`;
+    });
+  }
+  s = s.replace(/\\sqrt\s+([A-Za-z0-9])/g, '√$1');
 
-  // Greek letters & math operators
+  // Escaped literal punctuation
+  s = s.replace(/\\%/g, '%');
+  s = s.replace(/\\_/g, '_');
+  s = s.replace(/\\\$/g, '$');
+  s = s.replace(/\\&/g, '&');
+  s = s.replace(/\\#/g, '#');
+  s = s.replace(/\\\{/g, '⦃');
+  s = s.replace(/\\\}/g, '⦄');
+
+  // Greek letters, Physics constants, Operators, Logic, Sets, Calculus, Functions
   const replacements: Array<[RegExp, string]> = [
-    [/\\varepsilon\b/g, 'ε'],
-    [/\\epsilon\b/g, 'ε'],
+    // Greek lowercase & uppercase
+    [/\\varepsilon\b|\\epsilon\b/g, 'ε'],
     [/\\alpha\b/g, 'α'],
     [/\\beta\b/g, 'β'],
     [/\\gamma\b/g, 'γ'],
     [/\\Gamma\b/g, 'Γ'],
     [/\\delta\b/g, 'δ'],
     [/\\Delta\b/g, 'Δ'],
-    [/\\theta\b/g, 'θ'],
+    [/\\zeta\b/g, 'ζ'],
+    [/\\eta\b/g, 'η'],
+    [/\\theta\b|\\vartheta\b/g, 'θ'],
     [/\\Theta\b/g, 'Θ'],
-    [/\\vartheta\b/g, 'θ'],
+    [/\\iota\b/g, 'ι'],
+    [/\\kappa\b/g, 'κ'],
     [/\\lambda\b/g, 'λ'],
     [/\\Lambda\b/g, 'Λ'],
     [/\\mu\b/g, 'μ'],
     [/\\nu\b/g, 'ν'],
-    [/\\pi\b/g, 'π'],
+    [/\\xi\b/g, 'ξ'],
+    [/\\Xi\b/g, 'Ξ'],
+    [/\\pi\b|\\varpi\b/g, 'π'],
     [/\\Pi\b/g, 'Π'],
-    [/\\rho\b/g, 'ρ'],
-    [/\\sigma\b/g, 'σ'],
+    [/\\rho\b|\\varrho\b/g, 'ρ'],
+    [/\\sigma\b|\\varsigma\b/g, 'σ'],
     [/\\Sigma\b/g, 'Σ'],
     [/\\tau\b/g, 'τ'],
-    [/\\phi\b/g, 'φ'],
-    [/\\varphi\b/g, 'φ'],
+    [/\\upsilon\b/g, 'υ'],
+    [/\\Upsilon\b/g, 'Υ'],
+    [/\\phi\b|\\varphi\b/g, 'φ'],
     [/\\Phi\b/g, 'Φ'],
+    [/\\chi\b/g, 'χ'],
     [/\\psi\b/g, 'ψ'],
     [/\\Psi\b/g, 'Ψ'],
     [/\\omega\b/g, 'ω'],
     [/\\Omega\b/g, 'Ω'],
-    [/\\eta\b/g, 'η'],
-    [/\\kappa\b/g, 'κ'],
-    [/\\zeta\b/g, 'ζ'],
+    [/\\hbar\b/g, 'ℏ'],
+    [/\\ell\b/g, 'ℓ'],
+    [/\\Re\b/g, 'ℜ'],
+    [/\\Im\b/g, 'ℑ'],
+
+    // Arithmetic & Operators
+    [/\\cdots\b/g, '⋯'],
+    [/\\ldots\b|\\dots\b/g, '…'],
+    [/\\vdots\b/g, '⋮'],
+    [/\\ddots\b/g, '⋱'],
     [/\\cdot\b/g, '·'],
     [/\\times\b/g, '×'],
     [/\\div\b/g, '÷'],
     [/\\pm\b/g, '±'],
     [/\\mp\b/g, '∓'],
-    [/\\leq\b|\\le\b/g, '≤'],
-    [/\\geq\b|\\ge\b/g, '≥'],
+    [/\\ast\b/g, '∗'],
+    [/\\star\b/g, '⋆'],
+    [/\\oplus\b/g, '⊕'],
+    [/\\otimes\b/g, '⊗'],
+    [/\\odot\b/g, '⊙'],
+    [/\\bullet\b/g, '•'],
+    [/\\circ\b|\\degree\b/g, '°'],
+
+    // Comparisons & Relations
+    [/\\leqslant\b|\\leq\b|\\le\b/g, '≤'],
+    [/\\geqslant\b|\\geq\b|\\ge\b/g, '≥'],
     [/\\neq\b|\\ne\b/g, '≠'],
     [/\\approx\b/g, '≈'],
     [/\\equiv\b/g, '≡'],
+    [/\\simeq\b/g, '≃'],
+    [/\\cong\b/g, '≅'],
+    [/\\sim\b/g, '∼'],
     [/\\propto\b/g, '∝'],
+    [/\\ll\b/g, '≪'],
+    [/\\gg\b/g, '≫'],
+    [/\\triangleq\b|\\doteq\b/g, '≜'],
+    [/\\perp\b/g, '⊥'],
+    [/\\parallel\b/g, '∥'],
+    [/\\angle\b/g, '∠'],
+    [/\\triangle\b/g, '△'],
+
+    // Arrows & Logic
+    [/\\Longleftrightarrow\b|\\Leftrightarrow\b|\\iff\b/g, '⇔'],
+    [/\\Longrightarrow\b|\\Rightarrow\b|\\implies\b/g, '⇒'],
+    [/\\Longleftarrow\b|\\Leftarrow\b|\\impliedby\b/g, '⇐'],
+    [/\\longleftrightarrow\b|\\leftrightarrow\b/g, '↔'],
+    [/\\longrightarrow\b|\\rightarrow\b|\\to\b/g, '→'],
+    [/\\longleftarrow\b|\\leftarrow\b|\\gets\b/g, '←'],
+    [/\\mapsto\b/g, '↦'],
+    [/\\uparrow\b/g, '↑'],
+    [/\\downarrow\b/g, '↓'],
+    [/\\forall\b/g, '∀'],
+    [/\\exists\b/g, '∃'],
+    [/\\nexists\b/g, '∄'],
+    [/\\neg\b|\\lnot\b/g, '¬'],
+    [/\\land\b|\\wedge\b/g, '∧'],
+    [/\\lor\b|\\vee\b/g, '∨'],
+    [/\\therefore\b/g, '∴'],
+    [/\\because\b/g, '∵'],
+
+    // Sets & Calculus
     [/\\infty\b/g, '∞'],
     [/\\partial\b/g, '∂'],
     [/\\nabla\b/g, '∇'],
+    [/\\iiint\b/g, '∭'],
+    [/\\iint\b/g, '∬'],
+    [/\\oint\b/g, '∮'],
+    [/\\int\b/g, '∫'],
     [/\\sum\b/g, '∑'],
     [/\\prod\b/g, '∏'],
-    [/\\int\b/g, '∫'],
-    [/\\oint\b/g, '∮'],
-    [/\\rightarrow\b|\\to\b/g, '→'],
-    [/\\leftarrow\b/g, '←'],
-    [/\\Rightarrow\b|\\implies\b/g, '⇒'],
-    [/\\Leftrightarrow\b|\\iff\b/g, '⇔'],
-    [/\\in\b/g, '∈'],
+    [/\\bigcup\b/g, '⋃'],
+    [/\\bigcap\b/g, '⋂'],
     [/\\notin\b/g, '∉'],
-    [/\\subset\b/g, '⊂'],
+    [/\\in\b/g, '∈'],
     [/\\subseteq\b/g, '⊆'],
+    [/\\supseteq\b/g, '⊇'],
+    [/\\subset\b/g, '⊂'],
+    [/\\supset\b/g, '⊃'],
     [/\\cup\b/g, '∪'],
     [/\\cap\b/g, '∩'],
-    [/\\forall\b/g, '∀'],
-    [/\\exists\b/g, '∃'],
-    [/\\degree\b|\\circ\b/g, '°'],
-    [/\\angle\b/g, '∠'],
-    [/\\perp\b/g, '⊥'],
-    [/\\parallel\b/g, '∥'],
-    [/\\sin\b/g, 'sin'],
-    [/\\cos\b/g, 'cos'],
-    [/\\tan\b/g, 'tg'],
-    [/\\cot\b/g, 'ctg'],
-    [/\\ln\b/g, 'ln'],
-    [/\\log\b/g, 'log'],
-    [/\\exp\b/g, 'exp'],
-    [/\\lim\b/g, 'lim'],
-    [/\\,/g, ' '],
-    [/\\;/g, ' '],
-    [/\\:/g, ' '],
-    [/\\quad\b|\\qquad\b/g, '  '],
+    [/\\emptyset\b|\\varnothing\b/g, '∅'],
+    [/\\setminus\b/g, '∖'],
+
+    // Named Math Functions
+    [/\\(arcsin|arccos|arctan|sinh|cosh|tanh|sin|cos|tan|cot|sec|csc|ln|log|exp|lim|det|dim|ker|deg|gcd|min|max|sup|inf|arg|mod|bmod)\b/g, '$1'],
+    [/\\pmod\{([^{}]+)\}/g, '(mod $1)'],
+
+    // Spacing commands
+    [/\\(?:,|;|:|!|quad|qquad|\s)/g, ' '],
   ];
 
   for (const [regex, rep] of replacements) {
     s = s.replace(regex, rep);
   }
 
-  // Superscripts & subscripts: ^{...} or ^x, _{...} or _x
+  // Superscripts & subscripts: ^{...}, ^x, _{...}, _x
   s = s.replace(/\^\{([^{}]+)\}/g, (_m, inner: string) => toSuperscript(inner));
-  s = s.replace(/\^([0-9+\-ni])/g, (_m, ch: string) => toSuperscript(ch));
+  s = s.replace(/\^([0-9+\-a-zA-Z*])/g, (_m, ch: string) => toSuperscript(ch));
   s = s.replace(/_\{([^{}]+)\}/g, (_m, inner: string) => toSubscript(inner));
   s = s.replace(/_([0-9a-zA-Z])/g, (_m, ch: string) => toSubscript(ch));
 
-  // Clean up leftover braces & extra spaces
+  // Remove leftover unescaped braces and restore escaped braces
   s = s.replace(/[{}]/g, '');
-  s = s.replace(/\s{2,}/g, ' ').trim();
+  s = s.replace(/⦃/g, '{').replace(/⦄/g, '}');
+
+  // Normalize spaces per line while preserving intentional newlines
+  s = s
+    .split('\n')
+    .map((line) => line.replace(/[ \t]{2,}/g, ' ').trim())
+    .join('\n')
+    .trim();
+
   return s;
 }
 
-function renderInlineSegments(text: string, baseStyle?: TextStyle) {
-  // Match **bold**, `code`, $inline math$, or *italic*
-  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\$[^$\n]+\$|\*[^*\n]+\*)/g;
+// Also clean stray un-delimited LaTeX commands if AI forgot $...$ around a symbol
+function cleanStrayLatexInProse(segment: string): string {
+  if (!segment.includes('\\')) return segment;
+  if (/\\(?:vec|frac|dfrac|tfrac|sqrt|cdot|times|varepsilon|epsilon|alpha|beta|gamma|delta|Delta|theta|omega|Omega|pi|mu|sigma|tau|phi|lambda|sum|int|infty|leq|geq|neq|approx|rightarrow|to|pm|partial|nabla|sin|cos|tan|ln|log)\b/.test(segment)) {
+    return formatLatexToUnicode(segment);
+  }
+  return segment;
+}
+
+function renderInlineSegments(text: string, baseStyle?: TextStyle): React.ReactNode[] {
+  // Match **bold**, __bold__, ~~strike~~, `code`, $inline math$, or *italic*
+  const tokenRegex =
+    /(\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|`[^`]+`|\$[^$\n]+\$|\*[^*\n]+\*)/g;
   const parts = text.split(tokenRegex);
 
   return parts.map((part, idx) => {
     if (!part) return null;
 
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+    if (
+      ((part.startsWith('**') && part.endsWith('**')) ||
+        (part.startsWith('__') && part.endsWith('__'))) &&
+      part.length > 4
+    ) {
       const inner = part.slice(2, -2);
-      // Bold text may itself contain inline $math$
       return (
         <Text key={idx} style={[baseStyle, styles.bold]}>
           {renderInlineSegments(inner, { ...baseStyle, ...styles.bold })}
+        </Text>
+      );
+    }
+
+    if (part.startsWith('~~') && part.endsWith('~~') && part.length > 4) {
+      return (
+        <Text key={idx} style={[baseStyle, styles.strikethrough]}>
+          {renderInlineSegments(part.slice(2, -2), baseStyle)}
         </Text>
       );
     }
@@ -228,19 +428,32 @@ function renderInlineSegments(text: string, baseStyle?: TextStyle) {
     }
 
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      const inner = part.slice(1, -1);
       return (
         <Text key={idx} style={[baseStyle, styles.italic]}>
-          {part.slice(1, -1)}
+          {renderInlineSegments(inner, { ...baseStyle, ...styles.italic })}
         </Text>
       );
     }
 
     return (
       <Text key={idx} style={baseStyle}>
-        {part}
+        {cleanStrayLatexInProse(part)}
       </Text>
     );
   });
+}
+
+function isTableSeparatorLine(line: string): boolean {
+  const t = line.trim();
+  return /^\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(t);
+}
+
+function splitTableRow(line: string): string[] {
+  let t = line.trim();
+  if (t.startsWith('|')) t = t.slice(1);
+  if (t.endsWith('|')) t = t.slice(0, -1);
+  return t.split('|').map((cell) => cell.trim());
 }
 
 interface RichMathTextProps {
@@ -251,11 +464,12 @@ interface RichMathTextProps {
 export function RichMathText({ text, style }: RichMathTextProps) {
   if (!text) return null;
 
-  // Normalize display math blocks $$...$$ and \[...\] onto their own lines
+  // Normalize display math $$...$$ and \[...\] onto dedicated block lines, and \(...\) -> $...$
   const normalized = text
     .replace(/\r\n/g, '\n')
-    .replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => `\n$$${inner.trim()}$$\n`)
-    .replace(/\\\(([^)]*?)\\\)/g, (_m, inner: string) => `$${inner.trim()}$`);
+    .replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => `\n$$\n${inner.trim()}\n$$\n`)
+    .replace(/\$\$([\s\S]*?)\$\$/g, (_m, inner: string) => `\n$$\n${inner.trim()}\n$$\n`)
+    .replace(/\\\(([\s\S]*?)\\\)/g, (_m, inner: string) => `$${inner.trim()}$`);
 
   const lines = normalized.split('\n');
   const elements: React.ReactNode[] = [];
@@ -270,26 +484,28 @@ export function RichMathText({ text, style }: RichMathTextProps) {
       continue;
     }
 
-    // Horizontal divider --- or ***
-    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
-      elements.push(<View key={`hr-${i}`} style={styles.divider} />);
+    // 1. Fenced code blocks ```lang ... ```
+    if (trimmed.startsWith('```')) {
+      const lang = trimmed.slice(3).trim();
+      const codeLines: string[] = [];
       i++;
-      continue;
-    }
-
-    // Single-line display math: $$...$$
-    if (trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length > 4) {
-      const formula = formatLatexToUnicode(trimmed.slice(2, -2));
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) i++; // skip closing ```
       elements.push(
-        <View key={`math-${i}`} style={styles.mathBlock}>
-          <Text style={styles.mathBlockText}>{formula}</Text>
+        <View key={`code-${i}`} style={styles.codeBlock}>
+          {Boolean(lang) && <Text style={styles.codeLangTag}>{lang.toUpperCase()}</Text>}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <Text style={styles.codeBlockText}>{codeLines.join('\n')}</Text>
+          </ScrollView>
         </View>
       );
-      i++;
       continue;
     }
 
-    // Multi-line display math: starts with $$
+    // 2. Display math block $$ ... $$
     if (trimmed === '$$') {
       const mathLines: string[] = [];
       i++;
@@ -298,15 +514,93 @@ export function RichMathText({ text, style }: RichMathTextProps) {
         i++;
       }
       if (i < lines.length) i++; // skip closing $$
+      const formatted = formatLatexToUnicode(mathLines.join('\n'));
+      if (formatted) {
+        elements.push(
+          <View key={`math-${i}`} style={styles.mathBlock}>
+            <Text style={styles.mathBlockText}>{formatted}</Text>
+          </View>
+        );
+      }
+      continue;
+    }
+
+    // 3. Markdown Table (header line + |---|---| separator + data rows)
+    if (
+      trimmed.includes('|') &&
+      i + 1 < lines.length &&
+      isTableSeparatorLine(lines[i + 1])
+    ) {
+      const headerCells = splitTableRow(trimmed);
+      const bodyRows: string[][] = [];
+      i += 2; // skip header and separator
+      while (i < lines.length && lines[i].trim().includes('|') && !lines[i].trim().startsWith('```')) {
+        bodyRows.push(splitTableRow(lines[i]));
+        i++;
+      }
+
       elements.push(
-        <View key={`mmath-${i}`} style={styles.mathBlock}>
-          <Text style={styles.mathBlockText}>{formatLatexToUnicode(mathLines.join(' '))}</Text>
+        <ScrollView
+          key={`tbl-${i}`}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.tableScroll}
+        >
+          <View style={styles.tableBox}>
+            <View style={styles.tableHeaderRow}>
+              {headerCells.map((cell, cIdx) => (
+                <View key={cIdx} style={styles.tableCell}>
+                  <Text style={styles.tableHeaderText}>
+                    {renderInlineSegments(cell, styles.tableHeaderText)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+            {bodyRows.map((row, rIdx) => (
+              <View
+                key={rIdx}
+                style={[styles.tableDataRow, rIdx % 2 === 1 && styles.tableDataRowAlt]}
+              >
+                {headerCells.map((_h, cIdx) => (
+                  <View key={cIdx} style={styles.tableCell}>
+                    <Text style={styles.tableCellText}>
+                      {renderInlineSegments(row[cIdx] || '', styles.tableCellText)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+      );
+      continue;
+    }
+
+    // 4. Horizontal divider --- or ***
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      elements.push(<View key={`hr-${i}`} style={styles.divider} />);
+      i++;
+      continue;
+    }
+
+    // 5. Blockquotes (> ...)
+    if (trimmed.startsWith('>')) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith('>')) {
+        quoteLines.push(lines[i].trim().replace(/^>\s?/, ''));
+        i++;
+      }
+      elements.push(
+        <View key={`bq-${i}`} style={styles.blockquote}>
+          <Text style={[styles.paragraph, style, { marginBottom: 0 }]}>
+            {renderInlineSegments(quoteLines.join(' '), style)}
+          </Text>
         </View>
       );
       continue;
     }
 
-    // Headings: #, ##, ###
+    // 6. Headings: #, ##, ###, ####
     const headingMatch = trimmed.match(/^(#{1,4})\s+(.*)$/);
     if (headingMatch) {
       const level = headingMatch[1].length;
@@ -326,14 +620,15 @@ export function RichMathText({ text, style }: RichMathTextProps) {
       continue;
     }
 
-    // Bullet list item: * item or - item
-    const bulletMatch = trimmed.match(/^[\*\-•]\s+(.*)$/);
+    // 7. Bullet list item (including indented nested bullets)
+    const bulletMatch = rawLine.match(/^(\s*)[\*\-•]\s+(.*)$/);
     if (bulletMatch) {
+      const indent = Math.min(24, Math.floor(bulletMatch[1].length / 2) * 12);
       elements.push(
-        <View key={`li-${i}`} style={styles.listRow}>
-          <Text style={styles.bulletDot}>•</Text>
+        <View key={`li-${i}`} style={[styles.listRow, { paddingLeft: 4 + indent }]}>
+          <Text style={styles.bulletDot}>{indent > 0 ? '◦' : '•'}</Text>
           <Text style={[styles.paragraph, style, { flex: 1, marginBottom: 0 }]}>
-            {renderInlineSegments(bulletMatch[1], style)}
+            {renderInlineSegments(bulletMatch[2].trim(), style)}
           </Text>
         </View>
       );
@@ -341,14 +636,15 @@ export function RichMathText({ text, style }: RichMathTextProps) {
       continue;
     }
 
-    // Numbered list item: 1. item
-    const numMatch = trimmed.match(/^(\d+\.)\s+(.*)$/);
+    // 8. Numbered list item
+    const numMatch = rawLine.match(/^(\s*)(\d+[.)])\s+(.*)$/);
     if (numMatch) {
+      const indent = Math.min(24, Math.floor(numMatch[1].length / 2) * 12);
       elements.push(
-        <View key={`ol-${i}`} style={styles.listRow}>
-          <Text style={styles.listNumber}>{numMatch[1]}</Text>
+        <View key={`ol-${i}`} style={[styles.listRow, { paddingLeft: 4 + indent }]}>
+          <Text style={styles.listNumber}>{numMatch[2]}</Text>
           <Text style={[styles.paragraph, style, { flex: 1, marginBottom: 0 }]}>
-            {renderInlineSegments(numMatch[2], style)}
+            {renderInlineSegments(numMatch[3].trim(), style)}
           </Text>
         </View>
       );
@@ -356,7 +652,7 @@ export function RichMathText({ text, style }: RichMathTextProps) {
       continue;
     }
 
-    // Standard paragraph
+    // 9. Standard paragraph
     elements.push(
       <Text key={`p-${i}`} style={[styles.paragraph, style]}>
         {renderInlineSegments(trimmed, style)}
@@ -400,6 +696,10 @@ const styles = StyleSheet.create({
   italic: {
     fontStyle: 'italic',
   },
+  strikethrough: {
+    textDecorationLine: 'line-through',
+    color: colors.textMuted,
+  },
   inlineCode: {
     fontFamily: 'monospace',
     backgroundColor: colors.surfaceSoft,
@@ -426,7 +726,81 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
     letterSpacing: 0.4,
+    lineHeight: 25,
     textAlign: 'center',
+  },
+  codeBlock: {
+    backgroundColor: '#070B16',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    padding: 12,
+    marginVertical: 8,
+  },
+  codeLangTag: {
+    color: colors.primaryBright,
+    fontSize: 10,
+    fontWeight: '800',
+    marginBottom: 6,
+    letterSpacing: 0.8,
+  },
+  codeBlockText: {
+    fontFamily: 'monospace',
+    color: '#E2E8F0',
+    fontSize: 12.5,
+    lineHeight: 19,
+  },
+  blockquote: {
+    borderLeftWidth: 3,
+    borderLeftColor: colors.primaryBright,
+    backgroundColor: colors.surfaceElevated,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    marginVertical: 6,
+  },
+  tableScroll: {
+    marginVertical: 8,
+  },
+  tableBox: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    overflow: 'hidden',
+    minWidth: 280,
+  },
+  tableHeaderRow: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceSoft,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  tableDataRow: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  tableDataRowAlt: {
+    backgroundColor: colors.surfaceElevated,
+  },
+  tableCell: {
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    minWidth: 110,
+    maxWidth: 220,
+    borderRightWidth: 1,
+    borderRightColor: colors.border,
+  },
+  tableHeaderText: {
+    color: colors.primaryBright,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  tableCellText: {
+    color: colors.text,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   divider: {
     height: 1,
@@ -437,7 +811,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     marginBottom: 6,
-    paddingLeft: 4,
     gap: 8,
   },
   bulletDot: {
