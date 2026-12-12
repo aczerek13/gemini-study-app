@@ -6,6 +6,7 @@ import { storage } from './storage';
 import { SubscriptionTier, UserProfile } from './types';
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || undefined);
+const TOKEN_SECRET = process.env.AUTH_SECRET || 'gemini-akademia-stateless-auth-secret-v1';
 
 export interface AuthenticatedRequest extends Request {
   user?: UserProfile;
@@ -28,6 +29,40 @@ function hashSecret(secret: string, salt: string): string {
 export function sanitizeUser(user: UserProfile): Omit<UserProfile, 'passwordHash'> {
   const { passwordHash: _ignored, ...safeUser } = user;
   return safeUser;
+}
+
+function signStatelessToken(user: UserProfile): string {
+  const payload = Buffer.from(JSON.stringify(sanitizeUser(user)), 'utf-8').toString('base64url');
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url');
+  return `gsat_${payload}.${sig}`;
+}
+
+function verifyStatelessToken(token: string): UserProfile | undefined {
+  if (!token.startsWith('gsat_')) return undefined;
+  const raw = token.slice('gsat_'.length);
+  const dotIdx = raw.lastIndexOf('.');
+  if (dotIdx <= 0) return undefined;
+
+  const payload = raw.slice(0, dotIdx);
+  const sig = raw.slice(dotIdx + 1);
+  const expectedSig = crypto
+    .createHmac('sha256', TOKEN_SECRET)
+    .update(payload)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return undefined;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as UserProfile;
+    if (!parsed.id || !parsed.email || !parsed.googleSub) return undefined;
+    return parsed;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function verifyGoogleCredentials(payload: {
@@ -138,7 +173,7 @@ export function createOrUpdateSessionForGoogleUser(
       name: identity.name,
       picture: identity.picture,
       passwordHash,
-      subscriptionTier: requestedTier || 'free',
+      subscriptionTier: requestedTier || 'plus',
       defaultRole: 'tutor',
       settings: {
         detailLevel: 'balanced',
@@ -148,7 +183,6 @@ export function createOrUpdateSessionForGoogleUser(
       createdAt: new Date().toISOString(),
     };
   } else {
-    // Verify password/PIN if account has one set in non-OAuth mode
     if (identity.authMode === 'demo_google' && existing.passwordHash) {
       if (!identity.pinOrPassword) {
         throw new Error('To konto jest chronione hasłem/PIN-em. Wpisz swoje hasło.');
@@ -157,7 +191,11 @@ export function createOrUpdateSessionForGoogleUser(
       if (candidateHash !== existing.passwordHash) {
         throw new Error('Nieprawidłowe hasło / PIN do tego konta.');
       }
-    } else if (identity.authMode === 'demo_google' && !existing.passwordHash && identity.pinOrPassword) {
+    } else if (
+      identity.authMode === 'demo_google' &&
+      !existing.passwordHash &&
+      identity.pinOrPassword
+    ) {
       existing.passwordHash = hashSecret(identity.pinOrPassword, identity.sub);
     }
 
@@ -172,10 +210,17 @@ export function createOrUpdateSessionForGoogleUser(
   }
 
   storage.upsertUser(existing);
-  const token = `gsa_${uuidv4().replace(/-/g, '')}`;
+  // Signed stateless token survives Render Free Tier restarts & sleeps!
+  const token = signStatelessToken(existing);
   storage.saveAuthToken(token, existing.id);
 
   return { token, user: sanitizeUser(existing) };
+}
+
+export function issueRefreshedToken(user: UserProfile): string {
+  const token = signStatelessToken(user);
+  storage.saveAuthToken(token, user.id);
+  return token;
 }
 
 export function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
@@ -186,7 +231,19 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
   }
 
   const token = authHeader.slice('Bearer '.length).trim();
-  const user = storage.getUserByToken(token);
+  let user = storage.getUserByToken(token);
+
+  // If server restarted (e.g. Render Free Tier sleep/redeploy), restore user seamlessly from signed token!
+  if (!user) {
+    const verified = verifyStatelessToken(token);
+    if (verified) {
+      const existingBySub = storage.findUserByGoogleSub(verified.googleSub);
+      user = existingBySub || verified;
+      storage.upsertUser(user);
+      storage.saveAuthToken(token, user.id);
+    }
+  }
+
   if (!user) {
     res.status(401).json({ error: 'Sesja wygasła. Zaloguj się ponownie przez Google.' });
     return;

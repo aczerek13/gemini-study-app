@@ -17,7 +17,30 @@ const STORAGE_KEYS = {
   AUTH_TOKEN: '@gemini_study/auth_token',
   CUSTOM_GEMINI_KEY: '@gemini_study/custom_gemini_key',
   CUSTOM_SERVER_URL: '@gemini_study/custom_server_url',
+  CACHED_AUTH: '@gemini_study/cached_auth_v1',
+  CACHED_SESSIONS: '@gemini_study/cached_sessions_v1',
+  REMEMBERED_FORM: '@gemini_study/remembered_form_v1',
 };
+
+export interface CachedAuthState {
+  user: UserProfile;
+  activeTierSpec: TierModelSpec;
+  tiers: TierModelSpec[];
+}
+
+export interface RememberedForm {
+  email: string;
+  name: string;
+  selectedTier: SubscriptionTier;
+}
+
+export class ApiHttpError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export function detectDefaultServerUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL;
@@ -45,17 +68,61 @@ class ApiClient {
   private token: string | null = null;
   private customGeminiKey: string = '';
   private customServerUrl: string = '';
+  private rememberedForm: RememberedForm = {
+    email: '',
+    name: '',
+    selectedTier: 'plus',
+  };
 
-  async init(): Promise<string | null> {
-    const [savedToken, savedKey, savedUrl] = await Promise.all([
-      AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKEN),
-      AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_GEMINI_KEY),
-      AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_SERVER_URL),
-    ]);
+  async init(): Promise<{
+    token: string | null;
+    cachedAuth: CachedAuthState | null;
+    cachedSessions: StudySession[];
+  }> {
+    const [savedToken, savedKey, savedUrl, savedAuthRaw, savedSessionsRaw, savedFormRaw] =
+      await Promise.all([
+        AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKEN),
+        AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_GEMINI_KEY),
+        AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_SERVER_URL),
+        AsyncStorage.getItem(STORAGE_KEYS.CACHED_AUTH),
+        AsyncStorage.getItem(STORAGE_KEYS.CACHED_SESSIONS),
+        AsyncStorage.getItem(STORAGE_KEYS.REMEMBERED_FORM),
+      ]);
+
     this.token = savedToken;
     this.customGeminiKey = savedKey || '';
     this.customServerUrl = savedUrl || '';
-    return this.token;
+
+    if (savedFormRaw) {
+      try {
+        this.rememberedForm = {
+          ...this.rememberedForm,
+          ...(JSON.parse(savedFormRaw) as Partial<RememberedForm>),
+        };
+      } catch {
+        // ignore corrupt cache
+      }
+    }
+
+    let cachedAuth: CachedAuthState | null = null;
+    if (savedAuthRaw) {
+      try {
+        cachedAuth = JSON.parse(savedAuthRaw) as CachedAuthState;
+      } catch {
+        cachedAuth = null;
+      }
+    }
+
+    let cachedSessions: StudySession[] = [];
+    if (savedSessionsRaw) {
+      try {
+        cachedSessions = JSON.parse(savedSessionsRaw) as StudySession[];
+      } catch {
+        cachedSessions = [];
+      }
+    }
+
+    return { token: this.token, cachedAuth, cachedSessions };
   }
 
   getBaseUrl(): string {
@@ -67,6 +134,30 @@ class ApiClient {
 
   getCustomGeminiKey(): string {
     return this.customGeminiKey;
+  }
+
+  getRememberedForm(): RememberedForm {
+    return this.rememberedForm;
+  }
+
+  async saveRememberedForm(partial: Partial<RememberedForm>) {
+    this.rememberedForm = {
+      ...this.rememberedForm,
+      ...partial,
+    };
+    await AsyncStorage.setItem(STORAGE_KEYS.REMEMBERED_FORM, JSON.stringify(this.rememberedForm));
+  }
+
+  async saveCachedAuth(state: CachedAuthState | null) {
+    if (state) {
+      await AsyncStorage.setItem(STORAGE_KEYS.CACHED_AUTH, JSON.stringify(state));
+    } else {
+      await AsyncStorage.removeItem(STORAGE_KEYS.CACHED_AUTH);
+    }
+  }
+
+  async saveCachedSessions(sessions: StudySession[]) {
+    await AsyncStorage.setItem(STORAGE_KEYS.CACHED_SESSIONS, JSON.stringify(sessions.slice(0, 40)));
   }
 
   async setCustomGeminiKey(key: string) {
@@ -117,13 +208,13 @@ class ApiClient {
       res = await fetch(url, init);
     } catch {
       throw new Error(
-        `Brak połączenia z serwerem (${this.getBaseUrl()}). Upewnij się, że backend działa (npm run dev w katalogu server).`
+        `Brak połączenia z serwerem (${this.getBaseUrl()}). Jeśli serwer na Renderze się wybudza, odczekaj chwilę i spróbuj ponownie.`
       );
     }
 
     const data = (await res.json().catch(() => ({}))) as T & { error?: string };
     if (!res.ok) {
-      throw new Error(data.error || `Błąd serwera HTTP ${res.status}`);
+      throw new ApiHttpError(data.error || `Błąd serwera HTTP ${res.status}`, res.status);
     }
     return data;
   }
@@ -174,6 +265,16 @@ class ApiClient {
     });
 
     await this.setAuthToken(resp.token);
+    await this.saveCachedAuth({
+      user: resp.user,
+      activeTierSpec: resp.activeTierSpec,
+      tiers: resp.tiers,
+    });
+    await this.saveRememberedForm({
+      email: resp.user.email,
+      name: resp.user.name,
+      selectedTier: resp.user.subscriptionTier,
+    });
     return resp;
   }
 
@@ -194,7 +295,8 @@ class ApiClient {
     defaultRole?: TeachingRole;
     settings?: Partial<TeachingSettings>;
   }) {
-    return this.request<{
+    const resp = await this.request<{
+      token?: string;
       user: UserProfile;
       activeTierSpec: TierModelSpec;
     }>('/api/me/settings', {
@@ -202,6 +304,13 @@ class ApiClient {
       headers: this.buildHeaders(true),
       body: JSON.stringify(payload),
     });
+    if (resp.token) {
+      await this.setAuthToken(resp.token);
+    }
+    await this.saveRememberedForm({
+      selectedTier: resp.user.subscriptionTier,
+    });
+    return resp;
   }
 
   async listSessions() {
@@ -231,7 +340,6 @@ class ApiClient {
         formData.append('file', blob, file.name);
       }
     } else {
-      // React Native native multipart FormData format
       formData.append('file', {
         uri: file.uri,
         name: file.name,

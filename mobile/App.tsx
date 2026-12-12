@@ -1,13 +1,31 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, SafeAreaView, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  SafeAreaView,
+  StatusBar as RNStatusBar,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { api } from './src/api';
+import { api, ApiHttpError } from './src/api';
 import { AuthScreen } from './src/components/AuthScreen';
 import { HomeScreen } from './src/components/HomeScreen';
 import { SettingsModal } from './src/components/SettingsModal';
 import { StudySessionScreen } from './src/components/StudySessionScreen';
 import { colors } from './src/theme';
 import { StudySession, TierModelSpec, UserProfile } from './src/types';
+
+function mergeSessions(serverList: StudySession[], localList: StudySession[]): StudySession[] {
+  const byId = new Map<string, StudySession>();
+  for (const s of localList) {
+    byId.set(s.id, s);
+  }
+  for (const s of serverList) {
+    byId.set(s.id, s);
+  }
+  return Array.from(byId.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
 
 export default function App() {
   const [bootstrapping, setBootstrapping] = useState(true);
@@ -21,17 +39,44 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
-        const savedToken = await api.init();
-        if (savedToken) {
-          const me = await api.getMe();
-          setUser(me.user);
-          setActiveTierSpec(me.activeTierSpec);
-          setTiers(me.tiers);
-          const list = await api.listSessions();
-          setSessions(list.sessions);
+        const { token, cachedAuth, cachedSessions } = await api.init();
+
+        // 1. Instant restore from local device storage (works immediately even while Render wakes up!)
+        if (token && cachedAuth) {
+          setUser(cachedAuth.user);
+          setActiveTierSpec(cachedAuth.activeTierSpec);
+          setTiers(cachedAuth.tiers);
+          setSessions(cachedSessions);
+          setBootstrapping(false);
         }
-      } catch {
-        await api.setAuthToken(null);
+
+        // 2. Sync with backend in background
+        if (token) {
+          try {
+            const me = await api.getMe();
+            setUser(me.user);
+            setActiveTierSpec(me.activeTierSpec);
+            setTiers(me.tiers);
+            await api.saveCachedAuth({
+              user: me.user,
+              activeTierSpec: me.activeTierSpec,
+              tiers: me.tiers,
+            });
+
+            const list = await api.listSessions();
+            const merged = mergeSessions(list.sessions, cachedSessions);
+            setSessions(merged);
+            await api.saveCachedSessions(merged);
+          } catch (err) {
+            // Only log out if server explicitly rejected an old/invalid token with HTTP 401
+            if (err instanceof ApiHttpError && err.status === 401) {
+              await api.setAuthToken(null);
+              await api.saveCachedAuth(null);
+              setUser(null);
+              setActiveTierSpec(null);
+            }
+          }
+        }
       } finally {
         setBootstrapping(false);
       }
@@ -49,30 +94,43 @@ export default function App() {
     try {
       const list = await api.listSessions();
       setSessions(list.sessions);
+      await api.saveCachedSessions(list.sessions);
     } catch {
-      setSessions([]);
+      // keep existing cached sessions if offline
     }
   };
 
   const handleSessionCreated = (session: StudySession) => {
-    setSessions((prev) => [session, ...prev.filter((s) => s.id !== session.id)]);
+    setSessions((prev) => {
+      const next = [session, ...prev.filter((s) => s.id !== session.id)];
+      api.saveCachedSessions(next);
+      return next;
+    });
     setCurrentSession(session);
   };
 
   const handleSessionUpdated = (updated: StudySession) => {
     setCurrentSession(updated);
-    setSessions((prev) => [updated, ...prev.filter((s) => s.id !== updated.id)]);
+    setSessions((prev) => {
+      const next = [updated, ...prev.filter((s) => s.id !== updated.id)];
+      api.saveCachedSessions(next);
+      return next;
+    });
   };
 
   const handleDeleteSession = async (sessionId: string) => {
     try {
       await api.deleteSession(sessionId);
-      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-      if (currentSession?.id === sessionId) {
-        setCurrentSession(null);
-      }
     } catch {
-      // ignore
+      // also remove locally even if server restarted
+    }
+    setSessions((prev) => {
+      const next = prev.filter((s) => s.id !== sessionId);
+      api.saveCachedSessions(next);
+      return next;
+    });
+    if (currentSession?.id === sessionId) {
+      setCurrentSession(null);
     }
   };
 
@@ -83,6 +141,7 @@ export default function App() {
     setActiveTierSpec(null);
     setSessions([]);
     await api.setAuthToken(null);
+    await api.saveCachedAuth(null);
   };
 
   if (bootstrapping) {
@@ -127,6 +186,11 @@ export default function App() {
           onUpdated={(updatedUser, updatedSpec) => {
             setUser(updatedUser);
             setActiveTierSpec(updatedSpec);
+            api.saveCachedAuth({
+              user: updatedUser,
+              activeTierSpec: updatedSpec,
+              tiers,
+            });
           }}
           onSignOut={handleSignOut}
         />

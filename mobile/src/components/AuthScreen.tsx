@@ -98,9 +98,12 @@ const TIER_OPTIONS: Array<{
 ];
 
 export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
-  const [selectedTier, setSelectedTier] = useState<SubscriptionTier>('plus');
-  const [email, setEmail] = useState('');
-  const [name, setName] = useState('');
+  const remembered = api.getRememberedForm();
+  const [selectedTier, setSelectedTier] = useState<SubscriptionTier>(
+    remembered.selectedTier || 'plus'
+  );
+  const [email, setEmail] = useState(remembered.email || '');
+  const [name, setName] = useState(remembered.name || '');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [geminiKey, setGeminiKey] = useState(api.getCustomGeminiKey());
@@ -146,6 +149,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       if (serverUrlInput.trim()) {
         await api.setCustomServerUrl(serverUrlInput.trim());
       }
+      await api.setCustomGeminiKey(geminiKey.trim());
       const res = await api.verifyGeminiKey(geminiKey.trim());
       setKeyCheckStatus({ ok: true, text: res.message });
     } catch (err) {
@@ -265,6 +269,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               onChangeText={(v) => {
                 setGeminiKey(v);
                 setKeyCheckStatus(null);
+                api.setCustomGeminiKey(v);
               }}
               autoCapitalize="none"
               secureTextEntry

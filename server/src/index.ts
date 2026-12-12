@@ -10,6 +10,7 @@ import { GoogleGenAI } from '@google/genai';
 import {
   AuthenticatedRequest,
   createOrUpdateSessionForGoogleUser,
+  issueRefreshedToken,
   requireAuth,
   sanitizeUser,
   verifyGoogleCredentials,
@@ -162,7 +163,9 @@ app.patch('/api/me/settings', requireAuth, (req: AuthenticatedRequest, res) => {
   }
 
   storage.upsertUser(user);
+  const refreshedToken = issueRefreshedToken(user);
   res.json({
+    token: refreshedToken,
     user: sanitizeUser(user),
     activeTierSpec: getTierModelSpec(user.subscriptionTier),
   });
